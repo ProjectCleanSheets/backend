@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { getVerifiedUser } from '../../lib/auth';
+import { requireUser } from '../../lib/auth';
 import { MAX_TAB_NAME_LENGTH, SHEET_ID_PATTERN, SHEET_SCAN_MAX_ROWS } from '../../lib/constants';
-import { sendError } from '../../lib/errors';
+import { sendError, sendFailure } from '../../lib/errors';
 import { getAccountEmail, getDriveForUser, listSpreadsheets } from '../../lib/drive';
 import { detectSections } from '../../lib/sheetlayout';
 import { getSheetsForUser, listTabs, readRange, SheetsError } from '../../lib/sheets';
@@ -33,10 +33,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     if (req.method !== 'GET') {
       return sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method');
     }
-    const user = await getVerifiedUser(req);
-    if (!user) {
-      return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
-    }
+    const user = await requireUser(req, res);
+    if (!user) return;
     if (req.query.action === 'list') {
       return await listSheets(user.userId, res);
     }
@@ -57,15 +55,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     const grid = await readRange(sheets, sheetId, tab, SCAN_RANGE);
     res.status(200).json({ tab, sections: detectSections(grid) });
   } catch (err) {
-    if (err instanceof SheetsError) {
-      const status =
-        err.code === 'GOOGLE_TOKEN_EXPIRED' ? 401 : err.code === 'SHEET_NOT_FOUND' ? 404 : 500;
-      return sendError(res, status, err.code, err.message);
-    }
-    // lib/sheets sanitizes all Google API failures into SheetsError, so
-    // anything reaching here is internal — the message cannot hold sheet data.
-    console.error('sheet/structure failed:', err instanceof Error ? err.message : 'unknown error');
-    sendError(res, 500, 'SUPABASE_ERROR', 'Could not read sheet structure');
+    sendFailure(res, err, 'sheet/structure', 'Could not read sheet structure');
   }
 }
 

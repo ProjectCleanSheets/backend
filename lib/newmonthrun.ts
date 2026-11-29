@@ -3,10 +3,11 @@ import { SHEET_SCAN_MAX_ROWS } from './constants';
 import { normalizeFormula } from './formularefs';
 import { LOG_TAB } from './logtab';
 import { monthNumber, MONTHS, type NewMonthPlan, parseKey, pickSource, planNewMonth, type SectionRows } from './newmonth';
-import { resolveColumns, SaveFlowError, type SheetConfig } from './saveflow';
+import { resolveColumns, type SheetConfig } from './saveflow';
 import { errorCells, formulaMap, type Workbook } from './sheetedit';
 import { scanSection } from './sheetlayout';
 import { batchUpdate, readRanges, readWorkbook, type Sheets } from './sheets';
+import { ApiError } from './errors';
 
 // Creates a new month tab from lib/newmonth.ts's plan in one batchUpdate, then
 // holds Sheets to it: the copy's formulas, emptied cells and labels must read as
@@ -33,12 +34,12 @@ export async function startNewMonth(
 ): Promise<NewMonthSummary> {
   const target = request.month ?? MONTHS[now.getUTCMonth()];
   const targetNumber = monthNumber(target);
-  if (targetNumber === null) throw new SaveFlowError(400, 'INVALID_REQUEST', `"${target}" is not an English month name`);
+  if (targetNumber === null) throw new ApiError(400, 'INVALID_REQUEST', `"${target}" is not an English month name`);
 
   const read = () => readWorkbook(sheets, config.sheetId, [LOG_TAB]);
   const before = await read();
   const source = pickSource(before.tabs, targetNumber);
-  if (!source) throw new SaveFlowError(404, 'SHEET_NOT_FOUND', 'No month tab to copy the new month from');
+  if (!source) throw new ApiError(404, 'SHEET_NOT_FOUND', 'No month tab to copy the new month from');
 
   const sections = await readSections(sheets, config, source.title);
   const usedIds = new Set(before.tabs.map((t) => t.tabId));
@@ -49,7 +50,7 @@ export async function startNewMonth(
   const year = now.getUTCFullYear() + (targetNumber < now.getUTCMonth() - 6 ? 1 : 0);
   const result = planNewMonth(before, source, target, year, sections, request.approve ?? [], newTabId);
   if (!result.ok) {
-    throw new SaveFlowError(409, 'INVALID_REQUEST', `The month was not created, to keep the formulas intact: ${result.message}`);
+    throw new ApiError(409, 'INVALID_REQUEST', `The month was not created, to keep the formulas intact: ${result.message}`);
   }
   const { plan } = result;
   if (!request.dryRun) await applyNewMonth(sheets, config.sheetId, plan, read, request.approve ?? []);
@@ -143,7 +144,7 @@ async function applyNewMonth(
     ? [{ updateSheetProperties: { properties: { sheetId: tabIdOf(plan, plan.archived.to), title: plan.archived.from }, fields: 'title' } }]
     : [];
   await batchUpdate(sheets, sheetId, [{ deleteSheet: { sheetId: plan.newTabId } }, ...restore, ...unrename]);
-  throw new SaveFlowError(
+  throw new ApiError(
     409,
     'INVALID_REQUEST',
     `The new month did not come out as planned, so it was removed: ${problems[0]}`,

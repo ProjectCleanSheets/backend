@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { getVerifiedUser } from '../../lib/auth';
+import { requireUser } from '../../lib/auth';
 import {
   ISO_DATE_PATTERN,
   MAX_CATEGORY_NAME_LENGTH,
@@ -8,18 +8,10 @@ import {
   MAX_TRANSACTION_AMOUNT,
   MAX_TRANSACTION_ID_LENGTH,
 } from '../../lib/constants';
-import { sendError } from '../../lib/errors';
+import { sendError, sendFailure } from '../../lib/errors';
 import { LOG_RANGE, LOG_TAB, type LogEntry, parseLogRows } from '../../lib/logtab';
-import {
-  addToActual,
-  appendLogEntry,
-  assertNotAlreadySaved,
-  findMonthTab,
-  loadSheetConfig,
-  locateActualCell,
-  SaveFlowError,
-} from '../../lib/saveflow';
-import { deleteRow, getSheetsForUser, listTabInfo, readRange, SheetsError } from '../../lib/sheets';
+import { addToActual, appendLogEntry, assertNotAlreadySaved, findMonthTab, loadSheetConfig, locateActualCell } from '../../lib/saveflow';
+import { deleteRow, getSheetsForUser, listTabInfo, readRange } from '../../lib/sheets';
 
 // `date` and `status` describe the queue entry being saved: together with
 // transactionId and amount they form the composite dedup key (banks reuse one
@@ -39,10 +31,8 @@ const undoSchema = z.object({
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   try {
-    const user = await getVerifiedUser(req);
-    if (!user) {
-      return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
-    }
+    const user = await requireUser(req, res);
+    if (!user) return;
 
     if (req.method === 'POST') {
       return await handleSave(user.userId, req, res);
@@ -52,18 +42,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
     sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method');
   } catch (err) {
-    if (err instanceof SaveFlowError) {
-      return sendError(res, err.status, err.code, err.message);
-    }
-    if (err instanceof SheetsError) {
-      const status =
-        err.code === 'GOOGLE_TOKEN_EXPIRED' ? 401 : err.code === 'SHEET_NOT_FOUND' ? 404 : 500;
-      return sendError(res, status, err.code, err.message);
-    }
-    // SheetsError is sanitized by design; anything else is internal — log the
-    // message only, never sheet contents or tokens.
-    console.error('sheet/save failed:', err instanceof Error ? err.message : 'unknown error');
-    sendError(res, 500, 'SUPABASE_ERROR', 'Could not save to the sheet');
+    sendFailure(res, err, 'sheet/save', 'Could not save to the sheet');
   }
 }
 

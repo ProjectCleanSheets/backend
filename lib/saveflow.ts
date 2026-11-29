@@ -7,7 +7,7 @@ import {
   DEFAULT_LEFT_COLUMN,
   SHEET_SCAN_MAX_ROWS,
 } from './constants';
-import type { ErrorCode } from './errors';
+import { ApiError } from './errors';
 import { buildLogMatcher, LOG_HEADER, LOG_RANGE, LOG_TAB, parseLogRows } from './logtab';
 import { findCategoryRow, numberOrNull } from './sheetlayout';
 import {
@@ -27,19 +27,6 @@ import { getSupabase } from './supabase';
 // import each other (CLAUDE.md), so every piece both endpoints need lives here;
 // both must apply the identical dedup gate and `_log`-first write ordering.
 
-// Carries the exact status + code for failures the flow detects itself, so
-// handlers can return them as-is.
-export class SaveFlowError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: ErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'SaveFlowError';
-  }
-}
-
 export interface SheetConfig {
   sheetId: string;
   columnMapping: Record<
@@ -55,10 +42,10 @@ export async function loadSheetConfig(userId: string): Promise<SheetConfig> {
     .eq('id', userId)
     .maybeSingle();
   if (error) {
-    throw new SaveFlowError(500, 'SUPABASE_ERROR', 'Could not load user config');
+    throw new ApiError(500, 'SUPABASE_ERROR', 'Could not load user config');
   }
   if (!data?.sheet_id) {
-    throw new SaveFlowError(
+    throw new ApiError(
       404,
       'SHEET_NOT_FOUND',
       'No sheet configured — save your sheet via POST /api/user/config first',
@@ -82,7 +69,7 @@ export function findMonthTab(tabs: TabInfo[], now: Date = new Date()): TabInfo {
   const inMonthOrder = previous !== -1 && before !== -1 && before < previous;
   if (current === -1 || (inMonthOrder && current < previous)) {
     const lastYear = current === -1 ? '' : ` (the "${tabs[current]!.title}" tab is last year's)`;
-    throw new SaveFlowError(
+    throw new ApiError(
       404,
       'SHEET_NOT_FOUND',
       `No tab found for the current month ("${name(month)}")${lastYear} — start it with POST /api/sheet/month`,
@@ -130,7 +117,7 @@ export function resolveColumns(
   // an A1 range so a corrupt row can never widen a read/write.
   for (const col of Object.values(columns)) {
     if (col !== null && !COLUMN_LETTER_PATTERN.test(col)) {
-      throw new SaveFlowError(500, 'SUPABASE_ERROR', 'Stored column mapping is invalid');
+      throw new ApiError(500, 'SUPABASE_ERROR', 'Stored column mapping is invalid');
     }
   }
   return { ...columns, otherSections };
@@ -152,7 +139,7 @@ export async function assertNotAlreadySaved(
     const entries = parseLogRows(await readRange(sheets, sheetId, LOG_TAB, LOG_RANGE));
     const alreadySaved = buildLogMatcher(entries);
     if (alreadySaved(tx)) {
-      throw new SaveFlowError(409, 'INVALID_REQUEST', 'Transaction already saved to the sheet');
+      throw new ApiError(409, 'INVALID_REQUEST', 'Transaction already saved to the sheet');
     }
   } else {
     await addHiddenTab(sheets, sheetId, LOG_TAB);
@@ -248,7 +235,7 @@ export async function locateActualCell(
   );
   const row = findCategoryRow(categoryColumn, section, category, columns.otherSections, actualColumn);
   if (row === null) {
-    throw new SaveFlowError(
+    throw new ApiError(
       404,
       'CATEGORY_NOT_FOUND',
       `No row for category "${category}" under section "${section}" in tab "${monthTab}"`,

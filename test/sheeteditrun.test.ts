@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { SaveFlowError } from '../lib/saveflow';
+
 import { formulaMap } from '../lib/sheetedit';
 import { deleteCategoryRow, insertCategoryRow } from '../lib/sheeteditrun';
 import { simSheets } from './fixtures/simsheets';
 import { boxFor, trimmed, workbook } from './fixtures/workbook';
+import { ApiError } from '../lib/errors';
 
 const month = (sim: ReturnType<typeof simSheets>) => sim.snapshot().tabs.find((t) => t.title === 'November')!;
 const at = (sim: ReturnType<typeof simSheets>, ref: string) => {
@@ -47,7 +48,7 @@ describe('insertCategoryRow', () => {
     await assert.rejects(
       insertCategoryRow(sim.sheets, 'id', boxFor(book, 'Bills'), 'Water', null),
       (err: unknown) =>
-        err instanceof SaveFlowError && err.status === 409 && /November!M32 reads =SUM\(M21:M30\)/.test(err.message),
+        err instanceof ApiError && err.status === 409 && /November!M32 reads =SUM\(M21:M30\)/.test(err.message),
     );
     assert.deepEqual(formulaMap(sim.snapshot().tabs), original);
     assert.deepEqual(trimmed(month(sim).cells), trimmed(book.tabs[1]!.cells));
@@ -59,7 +60,7 @@ describe('insertCategoryRow', () => {
     const sim = simSheets(book);
     await assert.rejects(
       insertCategoryRow(sim.sheets, 'id', boxFor(book, 'Bills'), 'Water', null),
-      (err: unknown) => err instanceof SaveFlowError && err.status === 409 && /OFFSET/.test(err.message),
+      (err: unknown) => err instanceof ApiError && err.status === 409 && /OFFSET/.test(err.message),
     );
     assert.equal(sim.batchUpdates(), 0);
   });
@@ -82,7 +83,7 @@ describe('deleteCategoryRow', () => {
     const sim = simSheets(book, { misbehave: (tab, f) => (tab === 'November' ? f.replace('N29', 'N28') : f) });
     await assert.rejects(
       deleteCategoryRow(sim.sheets, 'id', boxFor(book, 'Bills'), 'Internet'),
-      (err: unknown) => err instanceof SaveFlowError && err.status === 409,
+      (err: unknown) => err instanceof ApiError && err.status === 409,
     );
     assert.deepEqual([at(sim, 'K26'), at(sim, 'L26'), at(sim, 'M26'), at(sim, 'N26')], ['Internet', 18, 300, 300]);
     assert.deepEqual(formulaMap(sim.snapshot().tabs), original);

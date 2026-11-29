@@ -1,7 +1,7 @@
 import type { sheets_v4 } from 'googleapis';
 import { lettersToIndex } from './formularefs';
 import { LOG_TAB } from './logtab';
-import { SaveFlowError } from './saveflow';
+
 import {
   type Box,
   cellKey,
@@ -15,6 +15,7 @@ import {
   type Workbook,
 } from './sheetedit';
 import { batchUpdate, type CellValue, readWorkbook, type Sheets } from './sheets';
+import { ApiError } from './errors';
 
 // Carries out a plan from lib/sheetedit.ts and holds Sheets to it: after the edit
 // every formula in the workbook must read exactly as planned and no new error may
@@ -64,7 +65,7 @@ async function runPlanned(
   const before = await read();
   const result = makePlan(before);
   if (!result.ok) {
-    throw new SaveFlowError(409, 'INVALID_REQUEST', `Not changed, to keep the formulas intact: ${result.message}`);
+    throw new ApiError(409, 'INVALID_REQUEST', `Not changed, to keep the formulas intact: ${result.message}`);
   }
   const { plan } = result;
   if (!dryRun) await applyRowEdit(sheets, sheetId, plan, before, read);
@@ -89,7 +90,7 @@ export function verifyEdit(plan: RowEditPlan, after: Workbook): string[] {
 }
 
 /**
- * Applies the plan, then checks it. Throws SaveFlowError if Sheets didn't match
+ * Applies the plan, then checks it. Throws ApiError if Sheets didn't match
  * the plan: 409 when the edit was undone cleanly, 500 if even the undo left a
  * difference (the message names the cells).
  */
@@ -108,13 +109,13 @@ export async function applyRowEdit(
   await batchUpdate(sheets, sheetId, undoRequests(plan));
   const left = await restoreFormulas(sheets, sheetId, before, readWorkbook);
   if (left.length > 0) {
-    throw new SaveFlowError(
+    throw new ApiError(
       500,
       'SHEET_WRITE_FAILED',
       `The sheet changed differently than planned and could not be fully restored: ${left.slice(0, 3).join('; ')}`,
     );
   }
-  throw new SaveFlowError(
+  throw new ApiError(
     409,
     'INVALID_REQUEST',
     `The sheet would not change safely, so nothing was changed: ${problems[0]}`,

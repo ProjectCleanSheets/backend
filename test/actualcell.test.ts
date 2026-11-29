@@ -1,14 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import {
-  addToActual,
-  currentActualAt,
-  locateActualCell,
-  SaveFlowError,
-  type SheetConfig,
-} from '../lib/saveflow';
+import { addToActual, currentActualAt, locateActualCell, type SheetConfig } from '../lib/saveflow';
 import { DASHBOARD } from './fixtures/dashboard';
 import { fakeSheets } from './fixtures/fakesheets';
+import { ApiError } from '../lib/errors';
 
 const config: SheetConfig = {
   sheetId: 'sheet',
@@ -53,7 +48,7 @@ describe('locateActualCell', () => {
     const { sheets } = fakeSheets({ ...DASHBOARD });
     await assert.rejects(
       locateActualCell(sheets, config, 'November', 'Expenses', 'Rent'),
-      (err: unknown) => err instanceof SaveFlowError && err.status === 404 && err.code === 'CATEGORY_NOT_FOUND',
+      (err: unknown) => err instanceof ApiError && err.status === 404 && err.code === 'CATEGORY_NOT_FOUND',
     );
   });
 });

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { moveBudget, setBudget } from '../lib/budgetedit';
-import { SaveFlowError } from '../lib/saveflow';
+
 import { simSheets } from './fixtures/simsheets';
 import { MAPPING, workbook } from './fixtures/workbook';
+import { ApiError } from '../lib/errors';
 
 const config = { sheetId: 'id', columnMapping: MAPPING };
 const cellOf = (sim: ReturnType<typeof simSheets>, ref: string) => {
@@ -11,7 +12,7 @@ const cellOf = (sim: ReturnType<typeof simSheets>, ref: string) => {
   return sim.snapshot().tabs.find((t) => t.title === 'November')!.cells[Number(m[2]) - 1]?.[m[1]!.charCodeAt(0) - 65];
 };
 const rejects = (p: Promise<unknown>, status: number, pattern: RegExp) =>
-  assert.rejects(p, (err: unknown) => err instanceof SaveFlowError && err.status === status && pattern.test(err.message));
+  assert.rejects(p, (err: unknown) => err instanceof ApiError && err.status === status && pattern.test(err.message));
 
 describe('budget editor', () => {
   test('sets one budget cell', async () => {

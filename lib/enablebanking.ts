@@ -1,5 +1,5 @@
 import { createSign } from 'node:crypto';
-import { MS_PER_DAY } from './constants';
+import { MS_PER_DAY, PRODUCTION_ORIGIN } from './constants';
 import { toWholeSecondISO } from './time';
 
 // Enable Banking serves sandbox and production from the same base URL; the
@@ -10,8 +10,7 @@ const API_BASE = 'https://api.enablebanking.com';
 // vercel.json rewrites /auth/bank/callback → /api/auth/bank?action=callback
 // Locally, ENABLE_BANKING_REDIRECT_URI points at localhost so the flow round-trips in dev.
 const REDIRECT_URI =
-  process.env.ENABLE_BANKING_REDIRECT_URI ??
-  'https://backend-beryl-phi-32.vercel.app/auth/bank/callback';
+  process.env.ENABLE_BANKING_REDIRECT_URI ?? `${PRODUCTION_ORIGIN}/auth/bank/callback`;
 
 // PSD2 consent window requested from the bank. Banks cap this server-side
 // (180 days max under the SCA RTS); 90 days is broadly accepted.

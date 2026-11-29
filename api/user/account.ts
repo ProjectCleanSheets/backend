@@ -1,15 +1,15 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getVerifiedUser } from '../../lib/auth';
+import { requireUser } from '../../lib/auth';
 import { decryptToken } from '../../lib/crypto';
 import { deleteSession } from '../../lib/enablebanking';
-import { sendError } from '../../lib/errors';
+import { sendError, sendFailure } from '../../lib/errors';
 import { getSupabase } from '../../lib/supabase';
 
 // App Store Review Guideline 5.1.1(v): the app must let a user delete their
 // account and data from inside the app. This endpoint removes everything the
 // backend stores for the verified caller — their users row and any in-flight
 // pending grants — and best-effort-revokes the external grants those tokens
-// represent. Identity comes ONLY from the verified token (getVerifiedUser); no
+// represent. Identity comes ONLY from the verified token (requireUser); no
 // user id is ever read from the request (Security Requirements in CLAUDE.md).
 
 // Deliberate product decision (task 18): we do NOT touch the user's Google Sheet
@@ -24,10 +24,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method');
     }
 
-    const user = await getVerifiedUser(req);
-    if (!user) {
-      return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
-    }
+    const user = await requireUser(req, res);
+    if (!user) return;
 
     const supabase = getSupabase();
 
@@ -67,8 +65,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     res.status(200).json({ deleted: true, note: SHEET_UNTOUCHED_NOTE });
   } catch (err) {
-    console.error('user/account failed:', err instanceof Error ? err.message : 'unknown error');
-    sendError(res, 500, 'SUPABASE_ERROR', 'Could not delete account');
+    sendFailure(res, err, 'user/account', 'Could not delete account');
   }
 }
 

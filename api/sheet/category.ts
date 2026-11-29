@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { getVerifiedUser } from '../../lib/auth';
+import { requireUser } from '../../lib/auth';
 import { addCategory, removeCategory, renameCategory } from '../../lib/categoryedit';
 import {
   ISO_DATE_PATTERN,
@@ -10,17 +10,9 @@ import {
   MAX_TRANSACTION_AMOUNT,
   MAX_TRANSACTION_ID_LENGTH,
 } from '../../lib/constants';
-import { sendError } from '../../lib/errors';
-import {
-  addToActual,
-  appendLogEntry,
-  assertNotAlreadySaved,
-  loadSheetConfig,
-  resolveColumns,
-  SaveFlowError,
-  type SheetConfig,
-} from '../../lib/saveflow';
-import { getSheetsForUser, listTabInfo, type Sheets, SheetsError } from '../../lib/sheets';
+import { sendError, sendFailure } from '../../lib/errors';
+import { addToActual, appendLogEntry, assertNotAlreadySaved, loadSheetConfig, resolveColumns, type SheetConfig } from '../../lib/saveflow';
+import { getSheetsForUser, listTabInfo, type Sheets } from '../../lib/sheets';
 
 const tab = z.string().trim().min(1).max(MAX_TAB_NAME_LENGTH).optional();
 const section = z.string().trim().min(1).max(MAX_SECTION_NAME_LENGTH);
@@ -64,10 +56,8 @@ const removeSchema = z.object({ tab, section, name, confirm: z.boolean().optiona
  */
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   try {
-    const user = await getVerifiedUser(req);
-    if (!user) {
-      return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
-    }
+    const user = await requireUser(req, res);
+    if (!user) return;
     const schema = { POST: createSchema, PATCH: renameSchema, DELETE: removeSchema }[req.method ?? ''];
     if (!schema) {
       return sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method');
@@ -87,18 +77,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       res.status(200).json(await create(sheets, config, parsed.data as z.infer<typeof createSchema>));
     }
   } catch (err) {
-    if (err instanceof SaveFlowError) {
-      return sendError(res, err.status, err.code, err.message);
-    }
-    if (err instanceof SheetsError) {
-      const status =
-        err.code === 'GOOGLE_TOKEN_EXPIRED' ? 401 : err.code === 'SHEET_NOT_FOUND' ? 404 : 500;
-      return sendError(res, status, err.code, err.message);
-    }
-    // SheetsError is sanitized by design; anything else is internal — log the
-    // message only, never sheet contents or tokens.
-    console.error('sheet/category failed:', err instanceof Error ? err.message : 'unknown error');
-    sendError(res, 500, 'SUPABASE_ERROR', 'Could not change the category');
+    sendFailure(res, err, 'sheet/category', 'Could not change the category');
   }
 }
 
