@@ -75,7 +75,7 @@ export async function getSheetsForUser(userId: string): Promise<Sheets> {
 // Maps a googleapis (GaxiosError-shaped) failure to a SheetsError. Only the
 // HTTP status and the OAuth error string are inspected — response bodies are
 // never propagated.
-function toSheetsError(err: unknown, fallback: SheetsError): SheetsError {
+export function toSheetsError(err: unknown, fallback: SheetsError): SheetsError {
   if (err instanceof SheetsError) {
     return err;
   }
@@ -91,6 +91,11 @@ function toSheetsError(err: unknown, fallback: SheetsError): SheetsError {
   // invalid_grant: the refresh token was revoked or expired — re-consent needed.
   if (oauthError === 'invalid_grant' || message.includes('invalid_grant') || status === 401) {
     return new SheetsError('GOOGLE_TOKEN_EXPIRED', 'Google access expired — sign in with Google again');
+  }
+  // 429: Google's per-user quota (about 60 reads a minute). The sheet is fine;
+  // the caller only has to wait, so this is the transient code the app retries.
+  if (status === 429) {
+    return new SheetsError('SHEET_WRITE_FAILED', 'Google is limiting requests to this sheet for a moment — try again in a minute');
   }
   // 403/404: sheet not shared with this account or nonexistent.
   // 400: bad A1 range, which is how the API reports a nonexistent tab.
