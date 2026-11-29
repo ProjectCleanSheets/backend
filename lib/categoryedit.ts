@@ -1,17 +1,10 @@
 import { LOG_TAB } from './logtab';
-import {
-  currentActualAt,
-  findMonthTab,
-  readSectionColumns,
-  resolveColumns,
-  SaveFlowError,
-  type SectionColumns,
-  type SheetConfig,
-} from './saveflow';
+import { currentActualAt, findMonthTab, readSectionColumns, resolveColumns, type SectionColumns, type SheetConfig } from './saveflow';
 import { boxOf } from './sheetedit';
 import { deleteCategoryRow, insertCategoryRow, type RowEditSummary } from './sheeteditrun';
 import { scanSection } from './sheetlayout';
 import { listTabInfo, readRange, type Sheets, type TabInfo, writeCell } from './sheets';
+import { ApiError } from './errors';
 
 // Renaming, adding and removing categories on any month tab, for the app's
 // categories editor. Adding and removing go through lib/sheeteditrun.ts, which
@@ -23,7 +16,7 @@ export function resolveEditTab(tabs: TabInfo[], requested: string | undefined): 
   if (requested === undefined) return findMonthTab(tabs);
   const wanted = requested.trim().toLowerCase();
   const tab = tabs.find((t) => t.title.trim().toLowerCase() === wanted && t.title !== LOG_TAB);
-  if (!tab) throw new SaveFlowError(404, 'SHEET_NOT_FOUND', `No tab "${requested}" in the sheet`);
+  if (!tab) throw new ApiError(404, 'SHEET_NOT_FOUND', `No tab "${requested}" in the sheet`);
   return tab;
 }
 
@@ -35,7 +28,7 @@ export function assertNameFits(name: string, section: string, columns: SectionCo
   const lower = name.trim().toLowerCase();
   const sectionNames = [section, ...columns.otherSections];
   if (/^total\b/i.test(name.trim()) || sectionNames.some((s) => s.trim().toLowerCase() === lower)) {
-    throw new SaveFlowError(400, 'INVALID_REQUEST', 'Category name conflicts with the sheet structure');
+    throw new ApiError(400, 'INVALID_REQUEST', 'Category name conflicts with the sheet structure');
   }
 }
 
@@ -58,7 +51,7 @@ export async function readSectionOnTab(
   const { categoryColumn, actualColumn } = await readSectionColumns(sheets, config.sheetId, tab.title, columns);
   const scan = scanSection(categoryColumn, section, columns.otherSections, actualColumn);
   if (!scan) {
-    throw new SaveFlowError(404, 'CATEGORY_NOT_FOUND', `No section "${section}" found in tab "${tab.title}"`);
+    throw new ApiError(404, 'CATEGORY_NOT_FOUND', `No section "${section}" found in tab "${tab.title}"`);
   }
   return { tab, columns, categories: scan.categories, actualColumn };
 }
@@ -66,7 +59,7 @@ export async function readSectionOnTab(
 function findCategory(on: SectionOnTab, section: string, name: string) {
   const found = on.categories.find((c) => c.name.toLowerCase() === name.trim().toLowerCase());
   if (!found) {
-    throw new SaveFlowError(
+    throw new ApiError(
       404,
       'CATEGORY_NOT_FOUND',
       `No category "${name}" under section "${section}" in tab "${on.tab.title}"`,
@@ -77,7 +70,7 @@ function findCategory(on: SectionOnTab, section: string, name: string) {
 
 function assertNotTaken(on: SectionOnTab, section: string, name: string, except?: number): void {
   if (on.categories.some((c) => c.row !== except && c.name.toLowerCase() === name.trim().toLowerCase())) {
-    throw new SaveFlowError(409, 'INVALID_REQUEST', `Category "${name.trim()}" already exists in section "${section}"`);
+    throw new ApiError(409, 'INVALID_REQUEST', `Category "${name.trim()}" already exists in section "${section}"`);
   }
 }
 
@@ -88,7 +81,7 @@ export async function addCategory(
 ): Promise<RowEditSummary> {
   const on = await readSectionOnTab(sheets, config, request.tab, request.section);
   if (request.budget !== null && on.columns.budgetCol === null) {
-    throw new SaveFlowError(400, 'INVALID_REQUEST', 'No Budget column mapped for this section');
+    throw new ApiError(400, 'INVALID_REQUEST', 'No Budget column mapped for this section');
   }
   assertNameFits(request.name, request.section, on.columns);
   assertNotTaken(on, request.section, request.name);
@@ -124,7 +117,7 @@ export async function renameCategory(
   const cell = `${on.columns.categoryCol}${target.row}`;
   const [[typed] = []] = await readRange(sheets, config.sheetId, on.tab.title, cell, 'FORMULA');
   if (typeof typed === 'string' && typed.startsWith('=')) {
-    throw new SaveFlowError(409, 'INVALID_REQUEST', `${on.tab.title}!${cell} holds a formula, so it isn't renamed`);
+    throw new ApiError(409, 'INVALID_REQUEST', `${on.tab.title}!${cell} holds a formula, so it isn't renamed`);
   }
   if (!request.dryRun) await writeCell(sheets, config.sheetId, on.tab.title, cell, newName);
   return { tab: on.tab.title, cell: `${on.tab.title}!${cell}`, before: target.name, after: newName };
@@ -143,7 +136,7 @@ export async function removeCategory(
   const target = findCategory(on, request.section, request.name);
   const actual = currentActualAt(on.actualColumn, target.row);
   if (actual !== 0 && !request.confirm && !request.dryRun) {
-    throw new SaveFlowError(
+    throw new ApiError(
       409,
       'INVALID_REQUEST',
       `"${target.name}" has ${actual} in Actual this month; send confirm: true to remove it anyway`,

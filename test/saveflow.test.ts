@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, mock, test } from 'node:test';
 import { buildBudgetOverview, type ResolvedSection } from '../api/sheet/budget';
 import { buildLogMatcher, LOG_HEADER, parseLogRows } from '../lib/logtab';
-import { findMonthTab, resolveColumns, roundAmount, SaveFlowError } from '../lib/saveflow';
+import { findMonthTab, resolveColumns, roundAmount } from '../lib/saveflow';
 import { DASHBOARD, toColumn } from './fixtures/dashboard';
+import { ApiError } from '../lib/errors';
 
 describe('parseLogRows', () => {
   test('skips the header and blank rows, keeps 1-based row numbers', () => {
@@ -83,7 +84,7 @@ describe('resolveColumns', () => {
   test('a corrupt stored column is refused before it reaches a range', () => {
     assert.throws(
       () => resolveColumns({ Expenses: { actual_col: 'H1:Z9' } }, 'Expenses'),
-      (err: unknown) => err instanceof SaveFlowError && err.status === 500 && err.code === 'SUPABASE_ERROR',
+      (err: unknown) => err instanceof ApiError && err.status === 500 && err.code === 'SUPABASE_ERROR',
     );
   });
 });
@@ -101,13 +102,13 @@ describe('findMonthTab', () => {
     const tabs = ['Overview', 'December', 'January', 'October', 'November'].map((title, tabId) => ({ title, tabId }));
     assert.throws(
       () => findMonthTab(tabs, new Date('2026-12-01T08:00:00Z')),
-      (err: unknown) => err instanceof SaveFlowError && err.status === 404 && /last year's/.test(err.message),
+      (err: unknown) => err instanceof ApiError && err.status === 404 && /last year's/.test(err.message),
     );
     tabs.push({ title: 'December', tabId: 9 });
     tabs.splice(1, 1, { title: 'December 2025', tabId: 1 });
     assert.equal(findMonthTab(tabs, new Date('2026-12-01T08:00:00Z')).tabId, 9);
     // January after the new December is fine; last January before it is not.
-    assert.throws(() => findMonthTab(tabs, new Date('2027-01-02T08:00:00Z')), SaveFlowError);
+    assert.throws(() => findMonthTab(tabs, new Date('2027-01-02T08:00:00Z')), ApiError);
   });
 
   test('a sheet not kept in month order is matched by name alone', () => {
@@ -119,7 +120,7 @@ describe('findMonthTab', () => {
     mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-01T12:00:00Z') });
     assert.throws(
       () => findMonthTab([{ title: 'November', tabId: 2 }]),
-      (err: unknown) => err instanceof SaveFlowError && err.status === 404 && err.code === 'SHEET_NOT_FOUND',
+      (err: unknown) => err instanceof ApiError && err.status === 404 && err.code === 'SHEET_NOT_FOUND',
     );
   });
 });

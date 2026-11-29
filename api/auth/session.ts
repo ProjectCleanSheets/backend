@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { signInWithIdentityToken } from '../../lib/auth';
-import { sendError } from '../../lib/errors';
+import { sendError, sendFailure } from '../../lib/errors';
 import { issueSession, REFRESH_TOKEN_MAX_LENGTH, rotateSession } from '../../lib/session';
 
 // Sign-in and session renewal (task 19). Provider-agnostic on purpose: the same
@@ -26,8 +26,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
     sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method or action');
   } catch (err) {
-    console.error('auth/session failed:', err instanceof Error ? err.message : 'unknown error');
-    sendError(res, 500, 'SUPABASE_ERROR', 'Sign in failed, please try again');
+    sendFailure(res, err, 'auth/session', 'Sign in failed, please try again');
   }
 }
 

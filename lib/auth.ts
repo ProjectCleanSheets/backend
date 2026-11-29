@@ -1,5 +1,6 @@
 import { createHmac, createPublicKey, createVerify, hkdfSync, timingSafeEqual } from 'node:crypto';
-import type { VercelRequest } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { sendError } from './errors';
 import { OAuth2Client } from 'google-auth-library';
 import { loadEncryptionKey } from './crypto';
 import { verifyAccessToken } from './session';
@@ -37,6 +38,13 @@ const APPLE_JWKS_URL = 'https://appleid.apple.com/auth/keys';
  * refreshing the session (POST /api/auth/session/refresh) and, failing that,
  * signing in again.
  */
+/** The verified caller, or null after answering 401 — the check every endpoint starts with. */
+export async function requireUser(req: VercelRequest, res: VercelResponse): Promise<AuthedUser | null> {
+  const user = await getVerifiedUser(req);
+  if (!user) sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
+  return user;
+}
+
 export async function getVerifiedUser(req: VercelRequest): Promise<AuthedUser | null> {
   const token = bearerToken(req);
   if (!token) {

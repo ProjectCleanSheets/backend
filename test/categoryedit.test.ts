@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { addCategory, removeCategory, renameCategory, resolveEditTab } from '../lib/categoryedit';
-import { SaveFlowError } from '../lib/saveflow';
+
 import { formulaMap } from '../lib/sheetedit';
 import type { TabGrid } from '../lib/sheets';
 import { simSheets } from './fixtures/simsheets';
 import { MAPPING, workbook } from './fixtures/workbook';
+import { ApiError } from '../lib/errors';
 
 // Overview, November (the owner's layout) and a December with the same layout:
 // the editor works on any month tab, not only the current one.
@@ -22,14 +23,14 @@ const cellOf = (sim: ReturnType<typeof simSheets>, tab: string, ref: string) => 
   return sim.snapshot().tabs.find((t) => t.title === tab)!.cells[Number(m[2]) - 1]?.[m[1]!.charCodeAt(0) - 65];
 };
 const rejects = (p: Promise<unknown>, status: number, pattern: RegExp) =>
-  assert.rejects(p, (err: unknown) => err instanceof SaveFlowError && err.status === status && pattern.test(err.message));
+  assert.rejects(p, (err: unknown) => err instanceof ApiError && err.status === status && pattern.test(err.message));
 
 describe('resolveEditTab', () => {
   test('a named tab, any case; never the _log tab', () => {
     const tabs = [{ title: 'December', tabId: 1 }, { title: '_log', tabId: 2 }];
     assert.equal(resolveEditTab(tabs, ' december ').tabId, 1);
-    assert.throws(() => resolveEditTab(tabs, '_log'), SaveFlowError);
-    assert.throws(() => resolveEditTab(tabs, 'Juni'), SaveFlowError);
+    assert.throws(() => resolveEditTab(tabs, '_log'), ApiError);
+    assert.throws(() => resolveEditTab(tabs, 'Juni'), ApiError);
   });
 });
 
@@ -77,7 +78,7 @@ describe('category editor', () => {
     const sim = simSheets(book());
     await assert.rejects(
       renameCategory(sim.sheets, config, { tab: 'December', section: 'Bills', name: 'Yacht', newName: 'Boat' }),
-      (err: unknown) => err instanceof SaveFlowError && err.code === 'CATEGORY_NOT_FOUND',
+      (err: unknown) => err instanceof ApiError && err.code === 'CATEGORY_NOT_FOUND',
     );
   });
 

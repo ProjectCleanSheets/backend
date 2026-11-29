@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { monthNumber, pickSource } from '../lib/newmonth';
 import { startNewMonth } from '../lib/newmonthrun';
-import { SaveFlowError } from '../lib/saveflow';
+
 import { formulaMap, type Workbook } from '../lib/sheetedit';
 import type { CellValue, TabGrid } from '../lib/sheets';
 import { simSheets } from './fixtures/simsheets';
 import { gridOf, MAPPING, MONTH, MONTH_MERGES, mergesOf, OVERVIEW, trimmed } from './fixtures/workbook';
+import { ApiError } from '../lib/errors';
 
 // Overview, October and November (the owner's layout); December doesn't exist yet.
 function book(overrides: Record<string, CellValue> = {}): Workbook {
@@ -104,7 +105,7 @@ describe('startNewMonth', () => {
     const sim = simSheets(book());
     await assert.rejects(
       startNewMonth(sim.sheets, config, { approve: ['Overview!B4'] }, DEC_1),
-      (err: unknown) => err instanceof SaveFlowError && err.status === 409 && /Overview!B4/.test(err.message),
+      (err: unknown) => err instanceof ApiError && err.status === 409 && /Overview!B4/.test(err.message),
     );
     assert.equal(sim.batchUpdates(), 0);
   });
@@ -113,7 +114,7 @@ describe('startNewMonth', () => {
     const sim = simSheets(book());
     await assert.rejects(
       startNewMonth(sim.sheets, config, { month: 'november' }, DEC_1),
-      (err: unknown) => err instanceof SaveFlowError && /already exists/.test(err.message),
+      (err: unknown) => err instanceof ApiError && /already exists/.test(err.message),
     );
   });
 
@@ -121,7 +122,7 @@ describe('startNewMonth', () => {
     const sim = simSheets(book({ P5: '=INDIRECT("October!D18")' }));
     await assert.rejects(
       startNewMonth(sim.sheets, config, {}, DEC_1),
-      (err: unknown) => err instanceof SaveFlowError && err.status === 409 && /November!P5/.test(err.message),
+      (err: unknown) => err instanceof ApiError && err.status === 409 && /November!P5/.test(err.message),
     );
     assert.equal(sim.batchUpdates(), 0);
   });
@@ -132,7 +133,7 @@ describe('startNewMonth', () => {
     const sim = simSheets(book({ P6: '=July!A1' }));
     await assert.rejects(
       startNewMonth(sim.sheets, config, {}, DEC_1),
-      (err: unknown) => err instanceof SaveFlowError && /November!P6.*"August"/.test(err.message),
+      (err: unknown) => err instanceof ApiError && /November!P6.*"August"/.test(err.message),
     );
   });
 
@@ -145,7 +146,7 @@ describe('startNewMonth', () => {
     });
     await assert.rejects(
       startNewMonth(sim.sheets, config, { approve: ['Overview!C4'] }, DEC_1),
-      (err: unknown) => err instanceof SaveFlowError && err.status === 409 && /December!H29/.test(err.message),
+      (err: unknown) => err instanceof ApiError && err.status === 409 && /December!H29/.test(err.message),
     );
     assert.equal(tabOf(sim, 'December'), undefined);
     assert.deepEqual(formulaMap(sim.snapshot().tabs), formulaMap(before.tabs));
@@ -171,7 +172,7 @@ describe('startNewMonth', () => {
     // Running it again finds this year's December after November and refuses.
     await assert.rejects(
       startNewMonth(sim.sheets, config, {}, DEC_1),
-      (err: unknown) => err instanceof SaveFlowError && /already exists/.test(err.message),
+      (err: unknown) => err instanceof ApiError && /already exists/.test(err.message),
     );
   });
 
@@ -180,7 +181,7 @@ describe('startNewMonth', () => {
     before.tabs.splice(1, 0, { title: 'December', tabId: 7, index: 1, cells: gridOf({ B2: 'December' }), shown: [], merges: [] });
     before.tabs.forEach((t, i) => (t.index = i));
     const sim = simSheets(before, { afterDuplicate: (tab) => { tab.cells[28]![7] = '=sum(H13:H27)'; } });
-    await assert.rejects(startNewMonth(sim.sheets, config, {}, DEC_1), SaveFlowError);
+    await assert.rejects(startNewMonth(sim.sheets, config, {}, DEC_1), ApiError);
     assert.deepEqual(sim.snapshot().tabs.map((t) => t.title), ['Overview', 'December', 'October', 'November']);
   });
 
@@ -188,7 +189,7 @@ describe('startNewMonth', () => {
     const sim = simSheets(book());
     await assert.rejects(
       startNewMonth(sim.sheets, config, { month: 'Dezember' }, DEC_1),
-      (err: unknown) => err instanceof SaveFlowError && err.status === 400,
+      (err: unknown) => err instanceof ApiError && err.status === 400,
     );
   });
 });

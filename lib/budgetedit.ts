@@ -1,6 +1,7 @@
 import { readSectionOnTab } from './categoryedit';
-import { roundAmount, SaveFlowError, type SheetConfig } from './saveflow';
+import { roundAmount, type SheetConfig } from './saveflow';
 import { readRange, type Sheets, writeCells } from './sheets';
+import { ApiError } from './errors';
 
 // Setting a category's budget, and moving budget from one category to another,
 // on a month tab. A budget cell holding a formula is never overwritten. A move
@@ -28,11 +29,11 @@ interface BudgetCell {
 async function budgetCell(sheets: Sheets, config: SheetConfig, tab: string | undefined, ref: CategoryRef): Promise<BudgetCell> {
   const on = await readSectionOnTab(sheets, config, tab, ref.section);
   if (on.columns.budgetCol === null) {
-    throw new SaveFlowError(400, 'INVALID_REQUEST', `No Budget column mapped for section "${ref.section}"`);
+    throw new ApiError(400, 'INVALID_REQUEST', `No Budget column mapped for section "${ref.section}"`);
   }
   const found = on.categories.find((c) => c.name.toLowerCase() === ref.category.trim().toLowerCase());
   if (!found) {
-    throw new SaveFlowError(
+    throw new ApiError(
       404,
       'CATEGORY_NOT_FOUND',
       `No category "${ref.category}" under section "${ref.section}" in tab "${on.tab.title}"`,
@@ -41,14 +42,14 @@ async function budgetCell(sheets: Sheets, config: SheetConfig, tab: string | und
   const cell = `${on.columns.budgetCol}${found.row}`;
   const [[typed] = []] = await readRange(sheets, config.sheetId, on.tab.title, cell, 'FORMULA');
   if (typeof typed === 'string' && typed.startsWith('=')) {
-    throw new SaveFlowError(
+    throw new ApiError(
       409,
       'INVALID_REQUEST',
       `The budget for "${found.name}" (${on.tab.title}!${cell}) is a formula, so it isn't changed; edit it in the sheet`,
     );
   }
   if (typeof typed === 'string' && typed.trim() !== '') {
-    throw new SaveFlowError(409, 'INVALID_REQUEST', `${on.tab.title}!${cell} holds text, not a budget`);
+    throw new ApiError(409, 'INVALID_REQUEST', `${on.tab.title}!${cell} holds text, not a budget`);
   }
   return { tab: on.tab.title, cell, value: typeof typed === 'number' ? typed : null };
 }
@@ -71,11 +72,11 @@ export async function moveBudget(
 ): Promise<{ tab: string; amount: number; from: CellChange; to: CellChange; undo: { from: CategoryRef; to: CategoryRef; amount: number } }> {
   const from = await budgetCell(sheets, config, request.tab, request.from);
   const to = await budgetCell(sheets, config, request.tab, request.to);
-  if (from.cell === to.cell) throw new SaveFlowError(400, 'INVALID_REQUEST', 'Move budget between two different categories');
+  if (from.cell === to.cell) throw new ApiError(400, 'INVALID_REQUEST', 'Move budget between two different categories');
   const amount = roundAmount(request.amount);
   const fromAfter = roundAmount((from.value ?? 0) - amount);
   if (fromAfter < 0) {
-    throw new SaveFlowError(
+    throw new ApiError(
       409,
       'INVALID_REQUEST',
       `"${request.from.category}" has only ${from.value ?? 0} budgeted, less than ${amount}`,

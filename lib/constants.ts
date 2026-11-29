@@ -3,6 +3,12 @@
 // cross-file contract live here, so a change in one place cannot silently
 // disagree with its counterpart.
 
+// --- Deployment ------------------------------------------------------------
+
+// The production backend: the OAuth callbacks registered with Google and Enable
+// Banking live here, so it is the redirect default when no env var overrides it.
+export const PRODUCTION_ORIGIN = 'https://backend-beryl-phi-32.vercel.app';
+
 // --- Sheet layout ----------------------------------------------------------
 
 // Default columns per CLAUDE.md (user-configurable via column_mapping):

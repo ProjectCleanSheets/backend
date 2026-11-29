@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getVerifiedUser } from '../../lib/auth';
+import { requireUser } from '../../lib/auth';
 import { ISO_DATE_LENGTH, MS_PER_DAY } from '../../lib/constants';
 import { decryptToken } from '../../lib/crypto';
 import {
@@ -8,9 +8,9 @@ import {
   fetchAccountTransactions,
   getSession,
 } from '../../lib/enablebanking';
-import { type ErrorCode, sendError } from '../../lib/errors';
+import { ApiError, sendError, sendFailure } from '../../lib/errors';
 import { buildLogMatcher, LOG_RANGE, LOG_TAB, parseLogRows } from '../../lib/logtab';
-import { getSheetsForUser, listTabs, readRange, SheetsError } from '../../lib/sheets';
+import { getSheetsForUser, listTabs, readRange } from '../../lib/sheets';
 import { getSupabase } from '../../lib/supabase';
 
 // How far back the queue looks. PSD2 banks serve at least 90 days without
@@ -31,46 +31,20 @@ interface QueueTransaction {
   status: 'booked' | 'pending';
 }
 
-// Carries the exact status + code for failures the endpoint detects itself
-// (missing/expired consent, missing config) so the handler can return them as-is.
-class TransactionsError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: ErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'TransactionsError';
-  }
-}
-
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   try {
     if (req.method !== 'GET') {
       return sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method');
     }
-    const user = await getVerifiedUser(req);
-    if (!user) {
-      return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
-    }
+    const user = await requireUser(req, res);
+    if (!user) return;
 
     res.status(200).json(await fetchUncategorized(user.userId));
   } catch (err) {
-    if (err instanceof TransactionsError) {
-      return sendError(res, err.status, err.code, err.message);
-    }
-    if (err instanceof SheetsError) {
-      const status =
-        err.code === 'GOOGLE_TOKEN_EXPIRED' ? 401 : err.code === 'SHEET_NOT_FOUND' ? 404 : 500;
-      return sendError(res, status, err.code, err.message);
-    }
     if (err instanceof EnableBankingError) {
       return sendEnableBankingError(res, err);
     }
-    // EnableBankingError and SheetsError are sanitized by design; anything else
-    // is internal — log the message only, never transaction data or tokens.
-    console.error('transactions failed:', err instanceof Error ? err.message : 'unknown error');
-    sendError(res, 500, 'SUPABASE_ERROR', 'Could not fetch transactions');
+    sendFailure(res, err, 'transactions', 'Could not fetch transactions');
   }
 }
 
@@ -113,10 +87,10 @@ async function fetchUncategorized(
     .eq('id', userId)
     .maybeSingle();
   if (error) {
-    throw new TransactionsError(500, 'SUPABASE_ERROR', 'Could not load stored bank credentials');
+    throw new ApiError(500, 'SUPABASE_ERROR', 'Could not load stored bank credentials');
   }
   if (!data?.bank_access_token) {
-    throw new TransactionsError(
+    throw new ApiError(
       401,
       'BANK_TOKEN_EXPIRED',
       'No bank connection on file — connect your bank first',
@@ -125,14 +99,14 @@ async function fetchUncategorized(
   // Enable Banking sessions cannot be refreshed — expired consent always means
   // the user must re-run the connect flow.
   if (!data.bank_token_expiry || new Date(data.bank_token_expiry).getTime() <= Date.now()) {
-    throw new TransactionsError(
+    throw new ApiError(
       401,
       'BANK_TOKEN_EXPIRED',
       'Bank consent has expired — reconnect your bank',
     );
   }
   if (!data.sheet_id) {
-    throw new TransactionsError(
+    throw new ApiError(
       404,
       'SHEET_NOT_FOUND',
       'No sheet configured — save your sheet via POST /api/user/config first',
@@ -141,7 +115,7 @@ async function fetchUncategorized(
 
   const session = await getSession(decryptToken(data.bank_access_token));
   if (session.status !== 'AUTHORIZED') {
-    throw new TransactionsError(
+    throw new ApiError(
       401,
       'BANK_TOKEN_EXPIRED',
       'Bank consent is no longer active — reconnect your bank',

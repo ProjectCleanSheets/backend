@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { getVerifiedUser } from '../../lib/auth';
+import { requireUser } from '../../lib/auth';
 import { moveBudget, setBudget } from '../../lib/budgetedit';
 import {
   MAX_CATEGORY_NAME_LENGTH,
@@ -9,15 +9,8 @@ import {
   MAX_TRANSACTION_AMOUNT,
   SHEET_SCAN_MAX_ROWS,
 } from '../../lib/constants';
-import { sendError } from '../../lib/errors';
-import {
-  findMonthTab,
-  loadSheetConfig,
-  resolveColumns,
-  roundAmount,
-  SaveFlowError,
-  type SectionColumns,
-} from '../../lib/saveflow';
+import { sendError, sendFailure } from '../../lib/errors';
+import { findMonthTab, loadSheetConfig, resolveColumns, roundAmount, type SectionColumns } from '../../lib/saveflow';
 import { numberOrNull, scanSection } from '../../lib/sheetlayout';
 import { type CellValue, getSheetsForUser, listTabInfo, readRanges, SheetsError } from '../../lib/sheets';
 
@@ -77,10 +70,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     if (req.method !== 'GET' && req.method !== 'POST') {
       return sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method');
     }
-    const user = await getVerifiedUser(req);
-    if (!user) {
-      return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
-    }
+    const user = await requireUser(req, res);
+    if (!user) return;
     if (req.method === 'POST') {
       const body = editSchema.safeParse(req.body);
       if (!body.success) {
@@ -149,18 +140,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     res.status(200).json({ tab, ...buildBudgetOverview(resolved, columnData) });
   } catch (err) {
-    if (err instanceof SaveFlowError) {
-      return sendError(res, err.status, err.code, err.message);
-    }
-    if (err instanceof SheetsError) {
-      const status =
-        err.code === 'GOOGLE_TOKEN_EXPIRED' ? 401 : err.code === 'SHEET_NOT_FOUND' ? 404 : 500;
-      return sendError(res, status, err.code, err.message);
-    }
-    // SheetsError is sanitized by design; anything else is internal — log the
-    // message only, never sheet contents or tokens.
-    console.error('sheet/budget failed:', err instanceof Error ? err.message : 'unknown error');
-    sendError(res, 500, 'SUPABASE_ERROR', req.method === 'POST' ? 'Could not change the budget' : 'Could not read the budget overview');
+    sendFailure(res, err, 'sheet/budget', req.method === 'POST' ? 'Could not change the budget' : 'Could not read the budget overview');
   }
 }
 

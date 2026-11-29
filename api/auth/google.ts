@@ -1,9 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { OAuth2Client } from 'google-auth-library';
 import { z } from 'zod';
-import { createOAuthState, getVerifiedUser, verifyOAuthState } from '../../lib/auth';
+import { createOAuthState, requireUser, verifyOAuthState } from '../../lib/auth';
+import { PRODUCTION_ORIGIN } from '../../lib/constants';
 import { encryptToken } from '../../lib/crypto';
-import { sendError } from '../../lib/errors';
+import { sendError, sendFailure } from '../../lib/errors';
 import {
   consumePendingGrant,
   HANDLE_MAX_LENGTH,
@@ -15,7 +16,7 @@ import { getSupabase } from '../../lib/supabase';
 // vercel.json rewrites /auth/google/callback → /api/auth/google?action=callback
 // Locally, GOOGLE_REDIRECT_URI points at localhost so the flow round-trips in dev.
 const REDIRECT_URI =
-  process.env.GOOGLE_REDIRECT_URI ?? 'https://backend-beryl-phi-32.vercel.app/auth/google/callback';
+  process.env.GOOGLE_REDIRECT_URI ?? `${PRODUCTION_ORIGIN}/auth/google/callback`;
 // Deep link the iOS app's ASWebAuthenticationSession listens on.
 const APP_CALLBACK = 'cleansheets://oauth/google';
 // Sheets scope: the stored refresh token must be able to call the Sheets API (task 03).
@@ -51,7 +52,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return await handleFinalize(req, res);
     }
     if (req.method === 'POST') {
-      return await signIn(req, res);
+      return await setupState(req, res);
     }
     if (req.method === 'GET' && req.query.action === 'start') {
       return await startOAuth(req, res);
@@ -61,22 +62,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
     sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method or action');
   } catch (err) {
-    console.error('auth/google failed:', err instanceof Error ? err.message : 'unknown error');
-    sendError(res, 500, 'SUPABASE_ERROR', 'Sign in failed, please try again');
+    sendFailure(res, err, 'auth/google', 'Sign in failed, please try again');
   }
 }
 
 /**
  * POST /api/auth/google — the app's "who am I / what's left to set up" call,
  * made after sign-in (POST /api/auth/session, which is where the identity token
- * is verified and the user row provisioned — task 19). Works for Apple logins
- * too, despite the name.
+ * is verified and the user row provisioned). Works for Apple logins too; the
+ * route keeps its name because it is the contract.
  */
-async function signIn(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const user = await getVerifiedUser(req);
-  if (!user) {
-    return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
-  }
+async function setupState(req: VercelRequest, res: VercelResponse): Promise<void> {
+  const user = await requireUser(req, res);
+  if (!user) return;
 
   const { data, error } = await getSupabase()
     .from('users')
@@ -106,10 +104,8 @@ async function signIn(req: VercelRequest, res: VercelResponse): Promise<void> {
  * ASWebAuthenticationSession.
  */
 async function startOAuth(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const user = await getVerifiedUser(req);
-  if (!user) {
-    return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
-  }
+  const user = await requireUser(req, res);
+  if (!user) return;
 
   // No login_hint: since task 16 the login account is deliberately decoupled from
   // the Google account that owns the sheet (an Apple user connects whichever
@@ -184,10 +180,8 @@ async function handleCallback(req: VercelRequest, res: VercelResponse): Promise<
  * attach Google Sheets access to the wrong account (task 17).
  */
 async function handleFinalize(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const user = await getVerifiedUser(req);
-  if (!user) {
-    return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
-  }
+  const user = await requireUser(req, res);
+  if (!user) return;
 
   const parsed = finalizeSchema.safeParse(req.body);
   if (!parsed.success) {

@@ -1,11 +1,11 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { getVerifiedUser } from '../../lib/auth';
+import { requireUser } from '../../lib/auth';
 import { MAX_TAB_NAME_LENGTH } from '../../lib/constants';
-import { sendError } from '../../lib/errors';
+import { sendError, sendFailure } from '../../lib/errors';
 import { startNewMonth } from '../../lib/newmonthrun';
-import { loadSheetConfig, SaveFlowError } from '../../lib/saveflow';
-import { getSheetsForUser, SheetsError } from '../../lib/sheets';
+import { loadSheetConfig } from '../../lib/saveflow';
+import { getSheetsForUser } from '../../lib/sheets';
 
 const bodySchema = z.object({
   month: z.string().trim().min(1).max(20).optional(),
@@ -21,10 +21,8 @@ const bodySchema = z.object({
  */
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   try {
-    const user = await getVerifiedUser(req);
-    if (!user) {
-      return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
-    }
+    const user = await requireUser(req, res);
+    if (!user) return;
     if (req.method !== 'POST') {
       return sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method');
     }
@@ -37,15 +35,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     const sheets = await getSheetsForUser(user.userId);
     res.status(200).json(await startNewMonth(sheets, config, parsed.data));
   } catch (err) {
-    if (err instanceof SaveFlowError) {
-      return sendError(res, err.status, err.code, err.message);
-    }
-    if (err instanceof SheetsError) {
-      const status =
-        err.code === 'GOOGLE_TOKEN_EXPIRED' ? 401 : err.code === 'SHEET_NOT_FOUND' ? 404 : 500;
-      return sendError(res, status, err.code, err.message);
-    }
-    console.error('sheet/month failed:', err instanceof Error ? err.message : 'unknown error');
-    sendError(res, 500, 'SUPABASE_ERROR', 'Could not start the new month');
+    sendFailure(res, err, 'sheet/month', 'Could not start the new month');
   }
 }

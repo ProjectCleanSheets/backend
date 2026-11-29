@@ -1,12 +1,12 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { getVerifiedUser } from '../../lib/auth';
+import { requireUser } from '../../lib/auth';
 import {
   COLUMN_LETTER_PATTERN,
   MAX_SECTION_NAME_LENGTH,
   SHEET_ID_PATTERN,
 } from '../../lib/constants';
-import { sendError } from '../../lib/errors';
+import { sendError, sendFailure } from '../../lib/errors';
 import { getSupabase } from '../../lib/supabase';
 
 // Column mapping per section, e.g. { "Expenses": { "category_col": "F", "actual_col": "H" } }
@@ -33,10 +33,8 @@ const configUpdateSchema = z
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   try {
-    const user = await getVerifiedUser(req);
-    if (!user) {
-      return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
-    }
+    const user = await requireUser(req, res);
+    if (!user) return;
 
     if (req.method === 'GET') {
       return await getConfig(user.userId, res);
@@ -46,8 +44,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
     sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method');
   } catch (err) {
-    console.error('user/config failed:', err instanceof Error ? err.message : 'unknown error');
-    sendError(res, 500, 'SUPABASE_ERROR', 'Could not access user config');
+    sendFailure(res, err, 'user/config', 'Could not access user config');
   }
 }
 

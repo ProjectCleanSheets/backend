@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { createOAuthState, getVerifiedUser, verifyOAuthState } from '../../lib/auth';
+import { createOAuthState, requireUser, verifyOAuthState } from '../../lib/auth';
 import { MS_PER_DAY } from '../../lib/constants';
 import { encryptToken } from '../../lib/crypto';
 import {
@@ -134,10 +134,8 @@ function sendEnableBankingError(res: VercelResponse, err: EnableBankingError): v
  * URL the iOS app opens in ASWebAuthenticationSession.
  */
 async function startConnect(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const user = await getVerifiedUser(req);
-  if (!user) {
-    return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
-  }
+  const user = await requireUser(req, res);
+  if (!user) return;
 
   const parsed = startQuerySchema.safeParse(req.query);
   if (!parsed.success) {
@@ -219,10 +217,8 @@ async function handleCallback(req: VercelRequest, res: VercelResponse): Promise<
  * attach a bank connection to the wrong account (task 15).
  */
 async function handleFinalize(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const user = await getVerifiedUser(req);
-  if (!user) {
-    return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
-  }
+  const user = await requireUser(req, res);
+  if (!user) return;
 
   const parsed = finalizeSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -327,10 +323,8 @@ export function computeBankStatus(storedExpiry: string | null, now: number): Ban
  * consent's health for the iOS Settings screen.
  */
 async function handleStatus(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const user = await getVerifiedUser(req);
-  if (!user) {
-    return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
-  }
+  const user = await requireUser(req, res);
+  if (!user) return;
 
   const { data, error } = await getSupabase()
     .from('users')
