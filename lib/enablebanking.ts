@@ -171,13 +171,13 @@ async function del(path: string): Promise<void> {
   }
 }
 
-async function get<T>(path: string, params?: Record<string, string>): Promise<T> {
+async function get<T>(path: string, params?: Record<string, string>, extraHeaders: Record<string, string> = {}): Promise<T> {
   const url = new URL(`${API_BASE}${path}`);
   for (const [key, value] of Object.entries(params ?? {})) {
     url.searchParams.set(key, value);
   }
   const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${signApiJwt()}` },
+    headers: { Authorization: `Bearer ${signApiJwt()}`, ...extraHeaders },
   });
   if (!response.ok) {
     throw new EnableBankingError(response.status, path, await errorDetail(response));
@@ -267,6 +267,24 @@ export interface EnableBankingTransaction {
 // 30-day window fits comfortably in far fewer pages.
 const MAX_TRANSACTION_PAGES = 10;
 
+/** The person behind a fetch they started (a refresh), as PSD2 lets a bank tell it apart. */
+export interface Psu {
+  ipAddress?: string;
+  userAgent?: string;
+}
+
+/**
+ * PSU headers for a user-initiated fetch. A bank counts a fetch without them
+ * against PSD2's limit of 4 unattended accesses a day; a value we don't have is
+ * left out rather than sent empty.
+ */
+export function psuHeaders(psu: Psu): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (psu.ipAddress?.trim()) headers['Psu-Ip-Address'] = psu.ipAddress.trim();
+  if (psu.userAgent?.trim()) headers['Psu-User-Agent'] = psu.userAgent.trim();
+  return headers;
+}
+
 /**
  * Fetches all transactions for one account from `dateFrom` (YYYY-MM-DD, UTC)
  * to today, following continuation_key pagination.
@@ -274,6 +292,7 @@ const MAX_TRANSACTION_PAGES = 10;
 export async function fetchAccountTransactions(
   accountUid: string,
   dateFrom: string,
+  psu: Psu = {},
 ): Promise<EnableBankingTransaction[]> {
   const path = `/accounts/${encodeURIComponent(accountUid)}/transactions`;
   const transactions: EnableBankingTransaction[] = [];
@@ -282,6 +301,7 @@ export async function fetchAccountTransactions(
     const data = await get<{ transactions?: EnableBankingTransaction[]; continuation_key?: string | null }>(
       path,
       { date_from: dateFrom, ...(continuationKey ? { continuation_key: continuationKey } : {}) },
+      psuHeaders(psu),
     );
     transactions.push(...(data.transactions ?? []));
     if (!data.continuation_key) {
