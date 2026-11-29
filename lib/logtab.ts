@@ -2,7 +2,7 @@ import { AMOUNT_DECIMALS } from './constants';
 import { columnLetter } from './sheetlayout';
 import type { CellValue } from './sheets';
 
-// The hidden `_log` tab is the dedup source of truth (product spec §7b): one
+// The hidden `_log` tab is the dedup source of truth: one
 // row per saved transaction. The save endpoint and the transaction-queue
 // filter must apply identical matching rules, so both read the tab through
 // this module.
@@ -73,7 +73,7 @@ export function parseLogRows(rows: CellValue[][]): LogEntry[] {
 
 // Banks reuse one entry_reference across split transaction lines (e.g. a rent
 // payment split into Husleje/El/TV rows), so booked saves match on the strict
-// triple id + amount + date (owner-approved 2026-07-12). Rows saved while the
+// triple id + amount + date. Rows saved while the
 // transaction was still pending match on id alone: a pending transaction can
 // keep its id but change amount/date when it books, and a strict triple would
 // resurface it as new — reintroducing the double-count. Legacy/malformed rows

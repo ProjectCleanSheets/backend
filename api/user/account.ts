@@ -12,7 +12,7 @@ import { getSupabase } from '../../lib/supabase';
 // represent. Identity comes ONLY from the verified token (requireUser); no
 // user id is ever read from the request (Security Requirements in CLAUDE.md).
 
-// Deliberate product decision (task 18): we do NOT touch the user's Google Sheet
+// Deliberate product decision: we do NOT touch the user's Google Sheet
 // (including the hidden _log tab). It is their own document — we only delete the
 // data *we* store. Surfaced in the response so it reads as intentional.
 const SHEET_UNTOUCHED_NOTE =
@@ -51,7 +51,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     // Remove everything we store for this user. Every delete filters by the
     // verified internal user id — never anything from the request — so only the
     // caller's own rows are affected. Pending grants and sessions first, then the
-    // users row. Dropping the sessions (task 19) revokes every device's refresh
+    // users row. Dropping the sessions revokes every device's refresh
     // token; the caller's own access token still verifies until it expires (≤ 1 h)
     // but has nothing left to reach.
     const swept =

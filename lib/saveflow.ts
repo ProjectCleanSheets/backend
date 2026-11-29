@@ -124,7 +124,7 @@ export function resolveColumns(
 }
 
 /**
- * Dedup gate (spec §7b): rejects with 409 when the transaction's composite
+ * Dedup gate: rejects with 409 when the transaction's composite
  * key already sits in `_log` (booked: id+amount+date, pending: id only — see
  * lib/logtab.ts). The hidden tab is created on the very first save. Must run
  * BEFORE any sheet mutation so a duplicate leaves no partial state behind.
@@ -157,8 +157,8 @@ export interface SaveEntry {
 }
 
 /**
- * Appends the `_log` dedup row. Must run BEFORE the Actual cell write (spec
- * §7b crash-safety): if the Actual write fails, the log entry blocks a retry
+ * Appends the `_log` dedup row. Must run BEFORE the Actual cell write, for
+ * crash-safety: if the Actual write fails, the log entry blocks a retry
  * from double-counting.
  */
 export async function appendLogEntry(

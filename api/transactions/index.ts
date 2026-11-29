@@ -25,9 +25,9 @@ interface QueueTransaction {
   currency: string;
   date: string;
   direction: 'debit' | 'credit';
-  // "pending" = reserved at the bank, not yet settled. Shown instantly so the
-  // user still remembers the purchase (product decision); the amount and, per
-  // spec §7b rarely, the id can still change when it books.
+  // "pending" = reserved at the bank, not yet settled, for banks that publish
+  // reservations (Danske publishes none). The amount and, rarely, the id can
+  // still change when it books.
   status: 'booked' | 'pending';
 }
 
@@ -140,8 +140,8 @@ async function fetchUncategorized(
   return { transactions, logTabMissing };
 }
 
-// Builds the already-saved matcher from the sheet's _log tab (spec §7b; the
-// composite-key rules live in lib/logtab.ts, shared with the save endpoint).
+// Builds the already-saved matcher from the sheet's _log tab (the composite-key
+// rules live in lib/logtab.ts, shared with the save endpoint).
 // A missing _log tab is not an error: nothing has been saved yet (or the user
 // deleted it) — return logTabMissing so the app can warn. The sheet is opened
 // with the caller's own stored Google consent, so ownership is enforced by
@@ -165,10 +165,9 @@ async function readLogMatcher(
 
 /**
  * Maps an Enable Banking transaction to the queue shape, or null for entries
- * the queue cannot use. Booked (BOOK) and pending (PDNG) both appear — a
- * reserved Danske payment must show up while the user still remembers it
- * (product decision; spec §7b's id-reissue-on-settlement risk accepted as
- * rare). Cancelled/rejected/informational entries and entries without a
+ * the queue cannot use. Booked (BOOK) and pending (PDNG) both appear, so a
+ * reservation shows up while the user still remembers it, for banks that
+ * publish them (product decision; the rare id change on settlement is accepted). Cancelled/rejected/informational entries and entries without a
  * bank-assigned id (nothing to dedup or save against) are dropped.
  * Exported for test/bank.test.ts; Vercel routes only the default export.
  */
