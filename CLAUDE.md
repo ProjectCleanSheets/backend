@@ -247,17 +247,24 @@ Always return structured errors. Every error response must include a `code` fiel
 { "code": "SHEET_WRITE_FAILED", "message": "Human readable description" }
 ```
 
-Error codes:
-- `SHEET_WRITE_FAILED` — Google Sheets write failed
-- `SHEET_NOT_FOUND` — tab or sheet not accessible
-- `BANK_TOKEN_EXPIRED` — Enable Banking consent expired, user must reconnect
-- `GOOGLE_TOKEN_EXPIRED` — missing/invalid/expired access token (or, at sign-in, a
-  rejected identity token); the app refreshes the session and retries
-- `SESSION_EXPIRED` — refresh token unknown, expired or already used; the session is
-  over and the user must sign in again. Only `POST /api/auth/session/refresh` returns it
-- `SUPABASE_ERROR` — database read/write failed
-- `CATEGORY_NOT_FOUND` — section+category lookup returned no matching row
-- `INVALID_REQUEST` — malformed or missing required fields
+Error codes, with what each really covers (the names predate some uses; renaming is a contract change in both
+repos, so it waits for a public launch; `openapi.json`'s `Error.code` says the same):
+- `SHEET_WRITE_FAILED` (500) — a Sheets write failed; also Google's rate limit (429, "try again in a minute") and a
+  structural edit that couldn't be fully restored. The app offers Retry
+- `SHEET_NOT_FOUND` (404) — no sheet configured, sheet/tab not accessible, or no tab for the current month
+  (including last year's tab with this month's name)
+- `BANK_TOKEN_EXPIRED` (401) — no bank connection on file, or the consent expired/was revoked; user must reconnect
+- `GOOGLE_TOKEN_EXPIRED` (401) — any missing/invalid/expired backend access token (the app refreshes the session and
+  retries); at sign-in a rejected identity token; on sheet endpoints a missing, revoked or scope-less Google grant
+  (re-consent). The message tells them apart
+- `SESSION_EXPIRED` (401) — refresh token unknown, expired or already used; the session is over and the user must
+  sign in again. Only `POST /api/auth/session/refresh` returns it
+- `SUPABASE_ERROR` (500/502) — any backend-side failure, not only Supabase: Enable Banking outages and rejected app
+  credentials, server misconfiguration, unexpected exceptions
+- `CATEGORY_NOT_FOUND` (404) — section box or category not found on the tab
+- `INVALID_REQUEST` — 400 malformed input, 403 a consent handle that belongs to another account, 404 an unknown or
+  used consent handle, 405 an unsupported method, 409 a refusal with a reason the app shows (already saved, name
+  taken, formula can't be kept intact)
 
 ## Environment Variables
 Set in Vercel dashboard. Never hardcode secrets.

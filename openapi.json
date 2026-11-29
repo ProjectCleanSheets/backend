@@ -26,7 +26,10 @@
     "schemas": {
       "Error": {
         "type": "object",
-        "required": ["code", "message"],
+        "required": [
+          "code",
+          "message"
+        ],
         "properties": {
           "code": {
             "type": "string",
@@ -39,9 +42,12 @@
               "SUPABASE_ERROR",
               "CATEGORY_NOT_FOUND",
               "INVALID_REQUEST"
-            ]
+            ],
+            "description": "What each code really covers (the names are older than some of their uses; renaming them would be a contract change in both repos):\n- `SHEET_WRITE_FAILED` (500): a Google Sheets write failed, **or** Google is rate-limiting this sheet (try again in a minute), **or** a structural edit couldn't be restored exactly. Transient: offer Retry.\n- `SHEET_NOT_FOUND` (404): no sheet configured, the sheet or a tab isn't accessible, **or** there is no tab for the current month (including when the only tab with this month's name is last year's — start the month with POST /api/sheet/month).\n- `BANK_TOKEN_EXPIRED` (401): no bank connection on file, or the consent lapsed or was revoked. Reconnect the bank.\n- `GOOGLE_TOKEN_EXPIRED` (401): any missing, invalid or expired **backend access token** (refresh the session and retry); at sign-in a rejected identity token; on sheet endpoints a missing, revoked or scope-less **Google grant** (re-run the Google consent). The message says which.\n- `SESSION_EXPIRED` (401): only from POST /api/auth/session/refresh. Sign in again.\n- `SUPABASE_ERROR` (500/502): any backend-side failure, not only the database: Enable Banking outages and rejected app credentials, server configuration errors, and unexpected exceptions. Transient for the user: offer Retry.\n- `CATEGORY_NOT_FOUND` (404): no such section box, or no such category in it, on the tab.\n- `INVALID_REQUEST`: 400 malformed body or query; 403 a consent handle that belongs to another account; 404 an unknown or used consent handle; 405 an unsupported method; 409 a refusal with a reason (already saved, name taken, a formula that can't be kept intact, a formula budget). Show `message`."
           },
-          "message": { "type": "string" }
+          "message": {
+            "type": "string"
+          }
         }
       },
       "SessionTokens": {
