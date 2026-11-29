@@ -261,7 +261,12 @@ endpoints (§4).
   onboarding sheet picker. Needs the Drive scope — see §5.2.
 - `GET  /api/sheet/structure` — tabs + detected category rows for the sheet.
 - `GET  /api/sheet/budget` — budget overview (per-section Budget/Actual + totals).
-- `POST /api/sheet/category` — create a new category row in a section.
+- `POST /api/sheet/category` — create a new category row in a section (`tab?` for another month).
+- `PATCH /api/sheet/category` — rename a category `{ tab?, section, name, newName }`.
+- `DELETE /api/sheet/category` — remove a category `{ tab?, section, name, confirm? }`;
+  a non-zero Actual needs `confirm: true` (ask the user first). POST/DELETE take `dryRun`.
+- `POST /api/sheet/budget` — set a budget `{ tab?, section, category, budget }`, or
+  move budget `{ tab?, from, to, amount }` (one write). Undo a move by sending its `undo`.
 - `POST /api/sheet/month` — start a new month tab from the latest one. Body
   `{ month?, dryRun?, approve?: [cell] }`. Always send `dryRun: true` first and
   show its summary; send the cells of the `proposals` the user approved in `approve`.

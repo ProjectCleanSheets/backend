@@ -1,6 +1,6 @@
 # 34 — Categories editor: budgets (backend)
 
-- **Status:** Backlog (approved 2026-11-11). From `../../TESTING-1.0.md` #12. After task 33.
+- **Status:** Done 2026-11-29 (PR #11). Approved 2026-11-11. From `../../TESTING-1.0.md` #12. After task 33.
   Pairs with app task 58 (ledger CR-10).
 - **Size:** 2 pts.
 
