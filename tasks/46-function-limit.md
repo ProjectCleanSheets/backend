@@ -1,6 +1,6 @@
 # 46 — Stay under Vercel Hobby's 12-function limit
 
-- **Status:** In progress 2026-11-29. Bug, found when PR #8 (task 35) failed to deploy.
+- **Status:** Done 2026-11-29 (PR #9). Bug, found when PR #8 (task 35) failed to deploy.
 - **Size:** 1 pt.
 
 ## Why
