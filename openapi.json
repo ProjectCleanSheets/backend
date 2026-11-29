@@ -188,6 +188,13 @@
         "type": "object",
         "required": ["section", "category", "amount", "transactionId", "date", "status"],
         "properties": {
+          "tab": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The month tab to save to — the one the app has open, which may be next month's once it is started. Defaults to the current month. Must be an English month name; last year's tab of that name (still before last month's) is refused with 404 `SHEET_NOT_FOUND`.",
+            "example": "December"
+          },
           "section": { "type": "string", "minLength": 1, "maxLength": 40, "example": "Expenses" },
           "category": { "type": "string", "minLength": 1, "maxLength": 100, "example": "Groceries" },
           "amount": {
@@ -231,7 +238,7 @@
           "tab": {
             "type": "string",
             "maxLength": 100,
-            "description": "Month tab to add to (e.g. next month's). Defaults to the current month. Not allowed together with a transaction: saves always go to the current month.",
+            "description": "Month tab to add to (e.g. next month's). Defaults to the current month. With a transaction, the save goes to this tab too, under the same rules as `SaveRequest.tab`.",
             "example": "December"
           },
           "section": {
@@ -1264,7 +1271,7 @@
       "post": {
         "tags": ["sheet"],
         "summary": "Categorize a transaction — add its amount to the category's Actual cell",
-        "description": "Finds the current month tab (by English month name, e.g. \"July\"), locates the section+category row via the caller's stored column mapping (defaults F/H), and adds `amount` to the Actual cell. A `_log` row (transactionId, section, category, amount, date, status, savedAt) is written BEFORE the Actual cell — crash-safety per product spec §7b: if the Actual write fails, the log entry blocks a retry from double-counting. The hidden `_log` tab is created on first save. Duplicates are rejected with 409: booked saves match on id+amount+date (split lines with a shared id stay saveable), pending saves on id alone. The Left column is never written to.",
+        "description": "Finds the month tab — `tab` when given (the one the app has open), else the current month by English month name, e.g. \"July\" — locates the section+category row via the caller's stored column mapping (defaults F/H), and adds `amount` to the Actual cell. A `_log` row (transactionId, section, category, amount, date, status, savedAt) is written BEFORE the Actual cell — crash-safety per product spec §7b: if the Actual write fails, the log entry blocks a retry from double-counting. The hidden `_log` tab is created on first save. Duplicates are rejected with 409: booked saves match on id+amount+date (split lines with a shared id stay saveable), pending saves on id alone. The Left column is never written to.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1324,7 +1331,7 @@
       "delete": {
         "tags": ["sheet"],
         "summary": "Undo a save — reverse the Actual write and remove the _log entry",
-        "description": "Finds the newest `_log` row for `transactionId` (split lines share an id; undo follows immediately after a save), subtracts its logged amount from the section+category Actual cell of the current month tab, then deletes the `_log` row so the transaction returns to the queue. Operates only on the verified caller's own sheet (their stored config and Google consent).",
+        "description": "Finds the newest `_log` row for `transactionId` (split lines share an id; undo follows immediately after a save), subtracts its logged amount from the section+category Actual cell of `tab` (the tab the save went to, as its response said) or, without it, the current month tab, then deletes the `_log` row so the transaction returns to the queue. Operates only on the verified caller's own sheet (their stored config and Google consent).",
         "requestBody": {
           "required": true,
           "content": {
@@ -1333,7 +1340,8 @@
                 "type": "object",
                 "required": ["transactionId"],
                 "properties": {
-                  "transactionId": { "type": "string", "minLength": 1, "maxLength": 100 }
+                  "transactionId": { "type": "string", "minLength": 1, "maxLength": 100 },
+                  "tab": { "type": "string", "minLength": 1, "maxLength": 100, "description": "The tab the save went to (`SaveResult.tab`). Defaults to the current month." }
                 }
               },
               "example": { "transactionId": "abc123" }

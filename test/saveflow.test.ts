@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, mock, test } from 'node:test';
 import { buildBudgetOverview, type ResolvedSection } from '../api/sheet/budget';
 import { buildLogMatcher, LOG_HEADER, parseLogRows } from '../lib/logtab';
-import { findMonthTab, resolveColumns, roundAmount } from '../lib/saveflow';
+import { findMonthTab, resolveColumns, resolveSaveTab, roundAmount } from '../lib/saveflow';
 import { DASHBOARD, toColumn } from './fixtures/dashboard';
 import { ApiError } from '../lib/errors';
 
@@ -163,5 +163,35 @@ describe('buildBudgetOverview', () => {
 
   test('grand totals leave Income out', () => {
     assert.deepEqual(overview.totals, { budget: 6000 + 9299, actual: 3760.75 + 9000 });
+  });
+});
+
+describe('resolveSaveTab', () => {
+  const nov30 = new Date('2026-11-30T12:00:00Z');
+  const sheet = (titles: string[]) => titles.map((title, tabId) => ({ title, tabId }));
+
+  test('no tab named is the current month', () => {
+    assert.equal(resolveSaveTab(sheet(['October', 'November']), undefined, nov30).title, 'November');
+  });
+
+  test('the open tab wins, even a month that has not begun yet', () => {
+    const tabs = sheet(['December 2025', 'January', 'October', 'November', 'December']);
+    assert.equal(resolveSaveTab(tabs, 'december', nov30).tabId, 4);
+    assert.equal(resolveSaveTab(tabs, 'October', nov30).tabId, 2);
+  });
+
+  test("last year's tab of that name is refused, not written to", () => {
+    const tabs = sheet(['December', 'January', 'October', 'November']);
+    assert.throws(
+      () => resolveSaveTab(tabs, 'December', nov30),
+      (err: unknown) => err instanceof ApiError && err.status === 404 && /last year's/.test(err.message),
+    );
+  });
+
+  test('a tab that is not a month, or not there, is refused', () => {
+    const tabs = sheet(['Overview', 'November']);
+    assert.throws(() => resolveSaveTab(tabs, 'Overview', nov30), ApiError);
+    assert.throws(() => resolveSaveTab(tabs, 'December 2025', nov30), ApiError);
+    assert.throws(() => resolveSaveTab(tabs, 'March', nov30), ApiError);
   });
 });

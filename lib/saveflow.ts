@@ -63,18 +63,48 @@ export async function loadSheetConfig(userId: string): Promise<SheetConfig> {
 // as missing until the new month is started (POST /api/sheet/month).
 export function findMonthTab(tabs: TabInfo[], now: Date = new Date()): TabInfo {
   const month = now.getUTCMonth();
-  const name = (m: number) => new Date(Date.UTC(2000, (m + 12) % 12, 1)).toLocaleString('en-US', { month: 'long', timeZone: 'UTC' });
-  const position = (m: number) => tabs.findIndex((t) => t.title.trim().toLowerCase() === name(m).toLowerCase());
+  const found = monthTabAt(tabs, month);
+  if (typeof found !== 'string') return found;
+  throw new ApiError(
+    404,
+    'SHEET_NOT_FOUND',
+    `No tab found for the current month ("${monthName(month)}")${found} — start it with POST /api/sheet/month`,
+  );
+}
+
+/**
+ * The tab a save or undo works on: the one the app has open (`requested`), or
+ * the current month's when none is named. A named tab must be a month tab of
+ * this year — last year's tab of that name, still sitting before last month's,
+ * is refused rather than written to.
+ */
+export function resolveSaveTab(tabs: TabInfo[], requested: string | undefined, now: Date = new Date()): TabInfo {
+  if (requested === undefined) return findMonthTab(tabs, now);
+  const wanted = requested.trim().toLowerCase();
+  const month = Array.from({ length: 12 }, (_, m) => m).find((m) => monthName(m).toLowerCase() === wanted);
+  if (month === undefined) {
+    throw new ApiError(404, 'SHEET_NOT_FOUND', `"${requested}" is not a month tab a save can go to`);
+  }
+  const found = monthTabAt(tabs, month);
+  if (typeof found !== 'string') return found;
+  throw new ApiError(404, 'SHEET_NOT_FOUND', `No tab found for "${monthName(month)}"${found} — start it with POST /api/sheet/month`);
+}
+
+function monthName(m: number): string {
+  return new Date(Date.UTC(2000, (m + 12) % 12, 1)).toLocaleString('en-US', { month: 'long', timeZone: 'UTC' });
+}
+
+/**
+ * The tab named for `month` (0-based), or why there is none: in a sheet kept
+ * in month order, a tab of that name before the previous month's is last
+ * year's and counts as missing.
+ */
+function monthTabAt(tabs: TabInfo[], month: number): TabInfo | string {
+  const position = (m: number) => tabs.findIndex((t) => t.title.trim().toLowerCase() === monthName(m).toLowerCase());
   const [current, previous, before] = [position(month), position(month - 1), position(month - 2)];
   const inMonthOrder = previous !== -1 && before !== -1 && before < previous;
-  if (current === -1 || (inMonthOrder && current < previous)) {
-    const lastYear = current === -1 ? '' : ` (the "${tabs[current]!.title}" tab is last year's)`;
-    throw new ApiError(
-      404,
-      'SHEET_NOT_FOUND',
-      `No tab found for the current month ("${name(month)}")${lastYear} — start it with POST /api/sheet/month`,
-    );
-  }
+  if (current === -1) return '';
+  if (inMonthOrder && current < previous) return ` (the "${tabs[current]!.title}" tab is last year's)`;
   return tabs[current]!;
 }
 
