@@ -25,6 +25,10 @@
       "destination": "/api/auth/bank?action=finalize"
     },
     {
+      "source": "/api/sheet/list",
+      "destination": "/api/sheet/structure?action=list"
+    },
+    {
       "source": "/privacy",
       "destination": "/privacy.html"
     },
