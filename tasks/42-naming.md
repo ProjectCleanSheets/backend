@@ -1,6 +1,6 @@
 # 42 — Two small naming fixes
 
-- **Status:** Backlog. From task 30 finding #7 (`tasks/30-code-health-review-findings.md`), accepted 2026-11-17.
+- **Status:** Done 2026-11-29 (PR #13). From task 30 finding #7 (`tasks/30-code-health-review-findings.md`), accepted 2026-11-17.
 - **Size:** 1 pt.
 
 ## Scope

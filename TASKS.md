@@ -12,7 +12,7 @@ Single source of truth for backend work. One task = one branch = one agent sessi
 file in `tasks/` and a Backlog entry *before* implementation starts — no untracked work.
 
 Story points use the classic Fibonacci scale (1, 2, 3, 5, 8, 13).
-Remaining: **8 pts.**
+Remaining: **4 pts.**
 
 **Phase 2 (from 2026-11-11).** V1 is live in production. The next backlog comes from
 the owner's hands-on testing, logged raw in `../TESTING-1.0.md`; an entry there is not a
@@ -32,11 +32,8 @@ December tab with a one-off script so saves keep working.
 - (none left on the backend)
 
 **Wave 2: before building more** (from 30's findings; 38 → 39 → 40 are on the path to 35)
-- [41 — Shared handler plumbing and error classes](tasks/41-handler-plumbing.md) · 2 pts · with 42; any time
-- [42 — Two small naming fixes](tasks/42-naming.md) · 1 pt · with 41
 - [43 — Comment and CLAUDE.md sweep](tasks/43-comment-sweep.md) · 2 pts · after 31
 - [44 — Document what each error code really covers](tasks/44-error-codes-doc.md) · 1 pt · docs only
-- [45 — Google rate limit reported as "sheet not found"](tasks/45-rate-limit-error.md) · 1 pt · any time
 
 **Wave 3: the sheet from the app**
 
@@ -48,6 +45,9 @@ Newest first. Full verification notes: [`tasks/DONE-LOG.md`](tasks/DONE-LOG.md).
 
 ### Phase 2
 
+- [41 — Shared handler plumbing and error classes](tasks/41-handler-plumbing.md) · 2 pts · 2026-11-29
+- [42 — Two small naming fixes](tasks/42-naming.md) · 1 pt · 2026-11-29
+- [45 — Google rate limit reported as "sheet not found"](tasks/45-rate-limit-error.md) · 1 pt · 2026-11-29
 - [34 — Categories editor: budgets](tasks/34-categories-edit-budgets.md) · 2 pts · 2026-11-29
 - [33 — Categories editor: rename, add, remove](tasks/33-categories-edit-structure.md) · 3 pts · 2026-11-29
 - [46 — Stay under the 12-function limit](tasks/46-function-limit.md) · 1 pt · 2026-11-29

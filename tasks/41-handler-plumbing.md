@@ -1,6 +1,6 @@
 # 41 — Shared handler plumbing and error classes
 
-- **Status:** Backlog. From task 30 finding #3 (`tasks/30-code-health-review-findings.md`), accepted 2026-11-17.
+- **Status:** Done 2026-11-29 (PR #13). From task 30 finding #3 (`tasks/30-code-health-review-findings.md`), accepted 2026-11-17.
 - **Size:** 2 pts.
 
 ## Why

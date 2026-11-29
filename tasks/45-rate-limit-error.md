@@ -1,6 +1,6 @@
 # 45 — Google rate limit reported as "sheet not found"
 
-**Branch:** `bug/45-rate-limit-error` · **Points:** 1
+**Branch:** `bug/45-rate-limit-error` · **Points:** 1 · **Done 2026-11-29 (PR #12)**
 
 ## Problem
 `toSheetsError` in `lib/sheets.ts` maps every Google failure it doesn't recognise to the
