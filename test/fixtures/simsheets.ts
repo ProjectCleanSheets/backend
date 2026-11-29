@@ -1,5 +1,5 @@
 import type { sheets_v4 } from 'googleapis';
-import { adjustFormula, type RowShift } from '../../lib/formularefs';
+import { adjustFormula, renameSheetRefs, type RowShift } from '../../lib/formularefs';
 import type { CellValue, Sheets } from '../../lib/sheets';
 import type { Workbook } from '../../lib/sheetedit';
 
@@ -125,6 +125,16 @@ export function simSheets(book: Workbook, options: SimOptions = {}) {
             const copy = { title: newSheetName!, tabId: newSheetId!, cells: from.cells.map((row) => [...row]), merges: [...from.merges] };
             tabs.splice(insertSheetIndex ?? tabs.length, 0, copy);
             options.afterDuplicate?.(copy);
+          } else if (req.updateSheetProperties) {
+            // A rename: Sheets rewrites every reference to the tab under its new name.
+            const tab = byId(req.updateSheetProperties.properties!.sheetId);
+            const [from, to] = [tab.title, req.updateSheetProperties.properties!.title!];
+            for (const t of tabs) {
+              t.cells = t.cells.map((row) =>
+                row.map((v) => (typeof v === 'string' && v.startsWith('=') ? renameSheetRefs(v, (n) => (n === from ? to : null)) : v)),
+              );
+            }
+            tab.title = to;
           } else if (req.deleteSheet) {
             tabs.splice(tabs.findIndex((t) => t.tabId === req.deleteSheet!.sheetId), 1);
           } else if (req.addSheet) {

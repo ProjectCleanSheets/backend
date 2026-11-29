@@ -97,6 +97,24 @@ describe('findMonthTab', () => {
     assert.equal(findMonthTab(tabs).tabId, 2);
   });
 
+  test("last year's tab with this month's name, before last month's, counts as missing", () => {
+    const tabs = ['Overview', 'December', 'January', 'October', 'November'].map((title, tabId) => ({ title, tabId }));
+    assert.throws(
+      () => findMonthTab(tabs, new Date('2026-12-01T08:00:00Z')),
+      (err: unknown) => err instanceof SaveFlowError && err.status === 404 && /last year's/.test(err.message),
+    );
+    tabs.push({ title: 'December', tabId: 9 });
+    tabs.splice(1, 1, { title: 'December 2025', tabId: 1 });
+    assert.equal(findMonthTab(tabs, new Date('2026-12-01T08:00:00Z')).tabId, 9);
+    // January after the new December is fine; last January before it is not.
+    assert.throws(() => findMonthTab(tabs, new Date('2027-01-02T08:00:00Z')), SaveFlowError);
+  });
+
+  test('a sheet not kept in month order is matched by name alone', () => {
+    const tabs = ['December', 'November', 'October'].map((title, tabId) => ({ title, tabId }));
+    assert.equal(findMonthTab(tabs, new Date('2026-12-01T08:00:00Z')).tabId, 0);
+  });
+
   test('no tab for this month is SHEET_NOT_FOUND', () => {
     mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-01T12:00:00Z') });
     assert.throws(

@@ -70,18 +70,25 @@ export async function loadSheetConfig(userId: string): Promise<SheetConfig> {
 }
 
 // The current month tab is matched by English month name (product decision:
-// tab detection by month name, e.g. "July").
-export function findMonthTab(tabs: TabInfo[]): TabInfo {
-  const monthName = new Date().toLocaleString('en-US', { month: 'long' });
-  const tab = tabs.find((t) => t.title.trim().toLowerCase() === monthName.toLowerCase());
-  if (!tab) {
+// tab detection by month name, e.g. "July"). In a sheet kept in month order, a
+// tab with this month's name that sits before last month's tab is last year's:
+// writing to it would file this month's money into a closed month, so it counts
+// as missing until the new month is started (POST /api/sheet/month).
+export function findMonthTab(tabs: TabInfo[], now: Date = new Date()): TabInfo {
+  const month = now.getUTCMonth();
+  const name = (m: number) => new Date(Date.UTC(2000, (m + 12) % 12, 1)).toLocaleString('en-US', { month: 'long', timeZone: 'UTC' });
+  const position = (m: number) => tabs.findIndex((t) => t.title.trim().toLowerCase() === name(m).toLowerCase());
+  const [current, previous, before] = [position(month), position(month - 1), position(month - 2)];
+  const inMonthOrder = previous !== -1 && before !== -1 && before < previous;
+  if (current === -1 || (inMonthOrder && current < previous)) {
+    const lastYear = current === -1 ? '' : ` (the "${tabs[current]!.title}" tab is last year's)`;
     throw new SaveFlowError(
       404,
       'SHEET_NOT_FOUND',
-      `No tab found for the current month ("${monthName}")`,
+      `No tab found for the current month ("${name(month)}")${lastYear} — start it with POST /api/sheet/month`,
     );
   }
-  return tab;
+  return tabs[current]!;
 }
 
 export interface SectionColumns {

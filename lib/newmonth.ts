@@ -46,7 +46,11 @@ export interface ClearedCell {
 export interface NewMonthPlan {
   source: string;
   target: string;
+  /** Last year's tab that held the new month's name, renamed to "<Month> <year>" first. */
+  archived: { from: string; to: string } | null;
   newTabId: number;
+  /** The workbook as it reads once `archived` is renamed: what the copy is checked against. */
+  baseline: Workbook;
   /** Cells as they will read on the new tab. */
   cleared: ClearedCell[];
   formulasKept: number;
@@ -75,24 +79,40 @@ function isFormula(v: CellValue | undefined): boolean {
 }
 
 /**
- * Plans `target` (an English month name) copied from `source`. `approve` lists
- * proposal cells ("Overview!C4") to apply; `newTabId` is an id no tab uses yet.
+ * Plans `target` (an English month name, in `year`) copied from `source`.
+ * `approve` lists proposal cells ("Overview!C4") to apply; `newTabId` is an id
+ * no tab uses yet. A tab already holding the name that sits before the source is
+ * last year's: it is renamed to "<Month> <year - 1>" in the same update.
  */
 export function planNewMonth(
-  book: Workbook,
-  source: TabGrid,
+  original: Workbook,
+  originalSource: TabGrid,
   target: string,
+  year: number,
   sections: SectionRows[],
   approve: string[],
   newTabId: number,
 ): NewMonthResult {
   const targetNumber = monthNumber(target);
-  const sourceNumber = monthNumber(source.title);
+  const sourceNumber = monthNumber(originalSource.title);
   if (targetNumber === null || sourceNumber === null) return refuse(`"${target}" is not a month name`);
   const name = MONTHS[targetNumber];
-  if (book.tabs.some((t) => t.title.trim().toLowerCase() === name.toLowerCase())) {
-    return refuse(`A tab named "${name}" already exists`);
+
+  let book = original;
+  let archived: NewMonthPlan['archived'] = null;
+  const rename: sheets_v4.Schema$Request[] = [];
+  const taken = original.tabs.find((t) => t.title.trim().toLowerCase() === name.toLowerCase());
+  if (taken) {
+    if ((taken.index ?? 0) > (originalSource.index ?? 0)) return refuse(`A tab named "${name}" already exists`);
+    const to = `${name} ${year - 1}`;
+    if (original.tabs.some((t) => t.title.toLowerCase() === to.toLowerCase())) {
+      return refuse(`"${taken.title}" is last year's tab, and "${to}" exists too; rename one of them first`);
+    }
+    archived = { from: taken.title, to };
+    book = renameTab(original, taken, to);
+    rename.push({ updateSheetProperties: { properties: { sheetId: taken.tabId, title: to }, fields: 'title' } });
   }
+  const source = book.tabs.find((t) => t.tabId === originalSource.tabId)!;
   if (book.namedRangeTabIds.includes(source.tabId)) {
     return refuse(`Tab "${source.title}" has named ranges, which a copy would leave pointing at "${source.title}"`);
   }
@@ -183,7 +203,9 @@ export function planNewMonth(
     plan: {
       source: source.title,
       target: name,
+      archived,
       newTabId,
+      baseline: book,
       cleared,
       formulasKept,
       referencesRolled,
@@ -193,6 +215,7 @@ export function planNewMonth(
       expected,
       knownErrors,
       requests: [
+        ...rename,
         {
           duplicateSheet: {
             sourceSheetId: source.tabId,
@@ -235,6 +258,20 @@ function otherTabChanges(book: Workbook, source: TabGrid, name: string) {
     );
   }
   return { proposals, resolves };
+}
+
+/** The workbook as Sheets shows it after renaming `tab`: its title and every reference to it change. */
+function renameTab(book: Workbook, tab: TabGrid, to: string): Workbook {
+  const from = tab.title.toLowerCase();
+  const rename = (name: string) => (name.toLowerCase() === from ? to : null);
+  return {
+    ...book,
+    tabs: book.tabs.map((t) => ({
+      ...t,
+      title: t.tabId === tab.tabId ? to : t.title,
+      cells: t.cells.map((row) => row.map((v) => (isFormula(v) ? renameSheetRefs(v as string, rename) : v))),
+    })),
+  };
 }
 
 export function parseKey(key: string): { tab: string; col: number; row: number } {

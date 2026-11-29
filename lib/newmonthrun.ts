@@ -21,7 +21,7 @@ export interface NewMonthRequest {
   dryRun?: boolean;
 }
 
-export type NewMonthSummary = Omit<NewMonthPlan, 'newTabId' | 'expected' | 'knownErrors' | 'requests'> & {
+export type NewMonthSummary = Omit<NewMonthPlan, 'newTabId' | 'baseline' | 'expected' | 'knownErrors' | 'requests'> & {
   created: boolean;
 };
 
@@ -45,14 +45,16 @@ export async function startNewMonth(
   let newTabId = randomInt(1, 2 ** 31 - 1);
   while (usedIds.has(newTabId)) newTabId = randomInt(1, 2 ** 31 - 1);
 
-  const result = planNewMonth(before, source, target, sections, request.approve ?? [], newTabId);
+  // A month far behind the current one is next year's (January, started in December).
+  const year = now.getUTCFullYear() + (targetNumber < now.getUTCMonth() - 6 ? 1 : 0);
+  const result = planNewMonth(before, source, target, year, sections, request.approve ?? [], newTabId);
   if (!result.ok) {
     throw new SaveFlowError(409, 'INVALID_REQUEST', `The month was not created, to keep the formulas intact: ${result.message}`);
   }
   const { plan } = result;
-  if (!request.dryRun) await applyNewMonth(sheets, config.sheetId, plan, before, read, request.approve ?? []);
+  if (!request.dryRun) await applyNewMonth(sheets, config.sheetId, plan, read, request.approve ?? []);
 
-  const { newTabId: _id, expected: _e, knownErrors: _k, requests: _r, ...summary } = plan;
+  const { newTabId: _id, baseline: _b, expected: _e, knownErrors: _k, requests: _r, ...summary } = plan;
   return { ...summary, created: !request.dryRun };
 }
 
@@ -116,12 +118,11 @@ async function applyNewMonth(
   sheets: Sheets,
   sheetId: string,
   plan: NewMonthPlan,
-  before: Workbook,
   read: () => Promise<Workbook>,
   approve: string[],
 ): Promise<void> {
   await batchUpdate(sheets, sheetId, plan.requests);
-  const problems = verifyNewMonth(plan, before, await read(), approve);
+  const problems = verifyNewMonth(plan, plan.baseline, await read(), approve);
   if (problems.length === 0) return;
 
   console.error('newmonth: copy did not match the plan, removing it:', problems.slice(0, 5).join('; '));
@@ -129,7 +130,7 @@ async function applyNewMonth(
     .filter((p) => approve.some((a) => a.trim().toLowerCase() === p.cell.toLowerCase()))
     .map((p) => {
       const at = parseKey(p.cell);
-      const tab = before.tabs.find((t) => t.title === at.tab)!;
+      const tab = plan.baseline.tabs.find((t) => t.title === at.tab)!;
       return {
         updateCells: {
           start: { sheetId: tab.tabId, rowIndex: at.row - 1, columnIndex: at.col },
@@ -138,10 +139,15 @@ async function applyNewMonth(
         },
       };
     });
-  await batchUpdate(sheets, sheetId, [{ deleteSheet: { sheetId: plan.newTabId } }, ...restore]);
+  const unrename = plan.archived
+    ? [{ updateSheetProperties: { properties: { sheetId: tabIdOf(plan, plan.archived.to), title: plan.archived.from }, fields: 'title' } }]
+    : [];
+  await batchUpdate(sheets, sheetId, [{ deleteSheet: { sheetId: plan.newTabId } }, ...restore, ...unrename]);
   throw new SaveFlowError(
     409,
     'INVALID_REQUEST',
     `The new month did not come out as planned, so it was removed: ${problems[0]}`,
   );
 }
+
+const tabIdOf = (plan: NewMonthPlan, title: string) => plan.baseline.tabs.find((t) => t.title === title)!.tabId;

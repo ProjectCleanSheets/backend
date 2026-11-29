@@ -151,6 +151,39 @@ describe('startNewMonth', () => {
     assert.deepEqual(formulaMap(sim.snapshot().tabs), formulaMap(before.tabs));
   });
 
+  test("last year's tab with the same name is renamed in the same step", async () => {
+    // The owner's layout: last December sits before January, and January's carry-over points at it.
+    const before = book();
+    before.tabs.splice(1, 0, {
+      title: 'December', tabId: 7, index: 1, cells: gridOf({ B2: 'December', H13: 5 }), shown: [], merges: [],
+    });
+    before.tabs.push({ title: 'January', tabId: 8, index: 9, cells: gridOf({ C8: '=December!D18' }), shown: [], merges: [] });
+    before.tabs.forEach((t, i) => (t.index = i));
+    const sim = simSheets(before);
+    const summary = await startNewMonth(sim.sheets, config, {}, DEC_1);
+    assert.deepEqual(summary.archived, { from: 'December', to: 'December 2025' });
+    const titles = sim.snapshot().tabs.map((t) => t.title);
+    assert.deepEqual(titles, ['Overview', 'December 2025', 'October', 'November', 'December', 'January']);
+    assert.equal(at(tabOf(sim, 'December 2025'), 'H13'), 5); // last year's numbers untouched
+    assert.equal(at(tabOf(sim, 'January'), 'C8'), "='December 2025'!D18");
+    assert.equal(at(tabOf(sim, 'December'), 'C8'), '=November!D18');
+
+    // Running it again finds this year's December after November and refuses.
+    await assert.rejects(
+      startNewMonth(sim.sheets, config, {}, DEC_1),
+      (err: unknown) => err instanceof SaveFlowError && /already exists/.test(err.message),
+    );
+  });
+
+  test('a failed copy also puts last year\'s name back', async () => {
+    const before = book();
+    before.tabs.splice(1, 0, { title: 'December', tabId: 7, index: 1, cells: gridOf({ B2: 'December' }), shown: [], merges: [] });
+    before.tabs.forEach((t, i) => (t.index = i));
+    const sim = simSheets(before, { afterDuplicate: (tab) => { tab.cells[28]![7] = '=sum(H13:H27)'; } });
+    await assert.rejects(startNewMonth(sim.sheets, config, {}, DEC_1), SaveFlowError);
+    assert.deepEqual(sim.snapshot().tabs.map((t) => t.title), ['Overview', 'December', 'October', 'November']);
+  });
+
   test('a month name that is not English is refused', async () => {
     const sim = simSheets(book());
     await assert.rejects(
