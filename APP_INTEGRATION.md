@@ -262,6 +262,9 @@ endpoints (§4).
 - `GET  /api/sheet/structure` — tabs + detected category rows for the sheet.
 - `GET  /api/sheet/budget` — budget overview (per-section Budget/Actual + totals).
 - `POST /api/sheet/category` — create a new category row in a section.
+- `POST /api/sheet/month` — start a new month tab from the latest one. Body
+  `{ month?, dryRun?, approve?: [cell] }`. Always send `dryRun: true` first and
+  show its summary; send the cells of the `proposals` the user approved in `approve`.
 
 **Transactions & saving**
 - `GET  /api/transactions` — the bank transaction queue (see product rule below).
@@ -312,6 +315,13 @@ show `message` only as a fallback. Codes:
   transactionId, date, status }`; the backend finds the month tab and the
   section+category row and does the read-modify-write.
 - **Undo reverses money only** — the category row created by a save stays.
+- **A month with no tab answers `SHEET_NOT_FOUND`** on save, undo, new category
+  and budget — including when the only tab with this month's name is **last
+  year's** (it sits before last month's tab, e.g. the owner's December 2025 on
+  1 December 2026). Treat that 404 as "start the month": run
+  `POST /api/sheet/month` with `dryRun`, then for real. Last year's tab is
+  renamed to `<Month> <year>` (reported as `archived`). Don't offer to "switch to"
+  a tab that sits before last month's: saves won't go there.
 - **Column mapping** is user-configurable per section (which columns are category
   / budget / actual / left) and stored server-side via `/api/user/config`. The app
   configures it during onboarding; defaults exist.
