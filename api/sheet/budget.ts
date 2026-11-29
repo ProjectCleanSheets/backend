@@ -1,7 +1,14 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { getVerifiedUser } from '../../lib/auth';
-import { MAX_TAB_NAME_LENGTH, SHEET_SCAN_MAX_ROWS } from '../../lib/constants';
+import { moveBudget, setBudget } from '../../lib/budgetedit';
+import {
+  MAX_CATEGORY_NAME_LENGTH,
+  MAX_SECTION_NAME_LENGTH,
+  MAX_TAB_NAME_LENGTH,
+  MAX_TRANSACTION_AMOUNT,
+  SHEET_SCAN_MAX_ROWS,
+} from '../../lib/constants';
 import { sendError } from '../../lib/errors';
 import {
   findMonthTab,
@@ -19,6 +26,17 @@ import { type CellValue, getSheetsForUser, listTabInfo, readRanges, SheetsError 
 const querySchema = z.object({
   tab: z.string().min(1).max(MAX_TAB_NAME_LENGTH).optional(),
 });
+
+const ref = z.object({
+  section: z.string().trim().min(1).max(MAX_SECTION_NAME_LENGTH),
+  category: z.string().trim().min(1).max(MAX_CATEGORY_NAME_LENGTH),
+});
+const editTab = z.string().trim().min(1).max(MAX_TAB_NAME_LENGTH).optional();
+// POST: set one category's budget, or move an amount between two.
+const editSchema = z.union([
+  z.object({ tab: editTab, from: ref, to: ref, amount: z.number().finite().gt(0).lte(MAX_TRANSACTION_AMOUNT) }),
+  ref.extend({ tab: editTab, budget: z.number().finite().gte(0).lte(MAX_TRANSACTION_AMOUNT) }),
+]);
 
 interface BudgetCategory {
   name: string;
@@ -43,6 +61,10 @@ export interface ResolvedSection {
 }
 
 /**
+ * POST — set a category's budget (`{ tab?, section, category, budget }`) or move
+ * budget between two categories (`{ tab?, from, to, amount }`, both cells in one
+ * write); lib/budgetedit.ts. A formula budget cell is never overwritten.
+ *
  * GET — budget overview for one month tab: every mapped section with its
  * categories' Budget/Actual values, per-section totals, and grand totals for
  * the iOS "Spent this month" card. Sections come from the stored column
@@ -52,12 +74,23 @@ export interface ResolvedSection {
  */
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   try {
-    if (req.method !== 'GET') {
+    if (req.method !== 'GET' && req.method !== 'POST') {
       return sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method');
     }
     const user = await getVerifiedUser(req);
     if (!user) {
       return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid access token');
+    }
+    if (req.method === 'POST') {
+      const body = editSchema.safeParse(req.body);
+      if (!body.success) {
+        return sendError(res, 400, 'INVALID_REQUEST', body.error.issues[0]?.message ?? 'Invalid body');
+      }
+      const config = await loadSheetConfig(user.userId);
+      const sheets = await getSheetsForUser(user.userId);
+      const edit = body.data;
+      res.status(200).json('from' in edit ? await moveBudget(sheets, config, edit) : await setBudget(sheets, config, edit));
+      return;
     }
 
     const parsed = querySchema.safeParse(req.query);
@@ -127,7 +160,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     // SheetsError is sanitized by design; anything else is internal — log the
     // message only, never sheet contents or tokens.
     console.error('sheet/budget failed:', err instanceof Error ? err.message : 'unknown error');
-    sendError(res, 500, 'SUPABASE_ERROR', 'Could not read the budget overview');
+    sendError(res, 500, 'SUPABASE_ERROR', req.method === 'POST' ? 'Could not change the budget' : 'Could not read the budget overview');
   }
 }
 

@@ -601,6 +601,149 @@
           }
         }
       },
+      "BudgetCategoryRef": {
+        "type": "object",
+        "required": [
+          "section",
+          "category"
+        ],
+        "properties": {
+          "section": {
+            "type": "string",
+            "example": "Bills"
+          },
+          "category": {
+            "type": "string",
+            "example": "Car"
+          }
+        }
+      },
+      "BudgetCellChange": {
+        "type": "object",
+        "required": [
+          "cell",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "cell": {
+            "type": "string",
+            "example": "December!M24"
+          },
+          "before": {
+            "type": "number",
+            "nullable": true,
+            "description": "null when the cell was blank"
+          },
+          "after": {
+            "type": "number"
+          }
+        }
+      },
+      "BudgetEditRequest": {
+        "type": "object",
+        "description": "Either `budget` (set one category's budget) or `from` + `to` + `amount` (move budget between two categories).",
+        "properties": {
+          "tab": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Month tab. Defaults to the current month.",
+            "example": "December"
+          },
+          "section": {
+            "type": "string",
+            "description": "Set: the category's section"
+          },
+          "category": {
+            "type": "string",
+            "description": "Set: the category"
+          },
+          "budget": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "Set: the new budget"
+          },
+          "from": {
+            "$ref": "#/components/schemas/BudgetCategoryRef"
+          },
+          "to": {
+            "$ref": "#/components/schemas/BudgetCategoryRef"
+          },
+          "amount": {
+            "type": "number",
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "Move: taken from `from`, added to `to`"
+          }
+        },
+        "example": {
+          "from": {
+            "section": "Bills",
+            "category": "Car"
+          },
+          "to": {
+            "section": "Expenses",
+            "category": "Groceries"
+          },
+          "amount": 500
+        }
+      },
+      "BudgetEditResult": {
+        "type": "object",
+        "required": [
+          "tab"
+        ],
+        "properties": {
+          "tab": {
+            "type": "string"
+          },
+          "cell": {
+            "type": "string",
+            "description": "Set only"
+          },
+          "before": {
+            "type": "number",
+            "nullable": true,
+            "description": "Set only"
+          },
+          "after": {
+            "type": "number",
+            "description": "Set only"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Move only"
+          },
+          "from": {
+            "$ref": "#/components/schemas/BudgetCellChange"
+          },
+          "to": {
+            "$ref": "#/components/schemas/BudgetCellChange"
+          },
+          "undo": {
+            "type": "object",
+            "description": "Move only: send this body (with the same `tab`) to undo the move.",
+            "required": [
+              "from",
+              "to",
+              "amount"
+            ],
+            "properties": {
+              "from": {
+                "$ref": "#/components/schemas/BudgetCategoryRef"
+              },
+              "to": {
+                "$ref": "#/components/schemas/BudgetCategoryRef"
+              },
+              "amount": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      },
       "SheetStructure": {
         "type": "object",
         "required": ["tab", "sections"],
@@ -1657,7 +1800,9 @@
     },
     "/api/sheet/budget": {
       "get": {
-        "tags": ["sheet"],
+        "tags": [
+          "sheet"
+        ],
         "summary": "Budget overview — Budget/Actual per category with section and grand totals",
         "description": "Reads the caller's configured sheet and returns every mapped section found on the tab, each with its categories' Budget/Actual values and section totals. The top-level `totals` sum the expense sections only (every mapped section except `Income`) — they feed the app's \"Spent this month\" card. Sections are located via the stored column mapping, so the overview lists exactly the categories a save can write to; a mapped section missing from the tab is skipped. Without `tab`, the current month's tab is used (`SHEET_NOT_FOUND` when no tab is named after the current month).",
         "parameters": [
@@ -1665,7 +1810,11 @@
             "name": "tab",
             "in": "query",
             "required": false,
-            "schema": { "type": "string", "minLength": 1, "maxLength": 100 },
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
             "description": "Tab name to read, e.g. \"July\". Defaults to the current month's tab."
           }
         ],
@@ -1673,20 +1822,116 @@
           "200": {
             "description": "Budget overview for the tab",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/BudgetOverview" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetOverview"
+                }
+              }
             }
           },
           "400": {
             "description": "Invalid tab parameter",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "No sheet configured yet, unknown tab, no tab for the current month, or sheet not accessible",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sheet"
+        ],
+        "summary": "Set a budget, or move budget between categories",
+        "description": "Writes plain numbers into Budget cells on a month tab (current month unless `tab`). A move writes both cells in one call, so it can't half-apply, and returns `undo`: the request that moves the amount back. A Budget cell holding a formula is never overwritten (409 names the cell). A move that would leave `from` below zero is refused.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetEditRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetEditResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_REQUEST` — bad body, no Budget column mapped for the section, or a move within one category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "`SHEET_NOT_FOUND` (no such tab) or `CATEGORY_NOT_FOUND`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_REQUEST` — the Budget cell holds a formula or text, or `from` has less budgeted than `amount`. Nothing was changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`SHEET_WRITE_FAILED` or `SUPABASE_ERROR`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
