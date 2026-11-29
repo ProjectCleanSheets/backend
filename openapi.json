@@ -300,6 +300,7 @@
         "required": [
           "source",
           "target",
+          "archived",
           "created",
           "cleared",
           "formulasKept",
@@ -317,6 +318,16 @@
           "target": {
             "type": "string",
             "example": "December"
+          },
+          "archived": {
+            "type": "object",
+            "nullable": true,
+            "description": "Last year's tab that held this month's name, renamed so the new month can take it. null when no rename was needed.",
+            "required": ["from", "to"],
+            "properties": {
+              "from": { "type": "string", "example": "December" },
+              "to": { "type": "string", "example": "December 2025" }
+            }
           },
           "created": {
             "type": "boolean",
