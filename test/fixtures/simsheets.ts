@@ -12,6 +12,8 @@ import type { Workbook } from '../../lib/sheetedit';
 export interface SimOptions {
   /** Called with each formula Sheets rewrote; return something else to simulate a surprise. */
   misbehave?: (tab: string, formula: string) => string;
+  /** Called with a tab right after duplicateSheet makes it, to simulate a surprise in the copy. */
+  afterDuplicate?: (tab: { title: string; cells: CellValue[][] }) => void;
 }
 
 interface SimTab {
@@ -97,7 +99,7 @@ export function simSheets(book: Workbook, options: SimOptions = {}) {
       get: async () => ({
         data: {
           namedRanges: [],
-          sheets: tabs.map((t) => ({ properties: { title: t.title, sheetId: t.tabId }, merges: t.merges })),
+          sheets: tabs.map((t, index) => ({ properties: { title: t.title, sheetId: t.tabId, index }, merges: t.merges })),
         },
       }),
       batchUpdate: async ({ requestBody }: { requestBody: sheets_v4.Schema$BatchUpdateSpreadsheetRequest }) => {
@@ -117,6 +119,14 @@ export function simSheets(book: Workbook, options: SimOptions = {}) {
                 (tab.cells[r] ??= [])[(start!.columnIndex ?? 0) + ci] = value;
               }),
             );
+          } else if (req.duplicateSheet) {
+            const { sourceSheetId, insertSheetIndex, newSheetId, newSheetName } = req.duplicateSheet;
+            const from = byId(sourceSheetId);
+            const copy = { title: newSheetName!, tabId: newSheetId!, cells: from.cells.map((row) => [...row]), merges: [...from.merges] };
+            tabs.splice(insertSheetIndex ?? tabs.length, 0, copy);
+            options.afterDuplicate?.(copy);
+          } else if (req.deleteSheet) {
+            tabs.splice(tabs.findIndex((t) => t.tabId === req.deleteSheet!.sheetId), 1);
           } else if (req.addSheet) {
             const tabId = 100 + tabs.length;
             tabs.push({ title: req.addSheet.properties!.title!, tabId, cells: [], merges: [] });

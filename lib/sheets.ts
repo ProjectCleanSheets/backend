@@ -285,6 +285,8 @@ export async function deleteRow(
 export interface TabGrid {
   title: string;
   tabId: number;
+  /** Position among all tabs, hidden ones included. */
+  index?: number;
   /** Cell contents as typed: formulas as text ("=SUM(G13:G28)"), plain values as values. */
   cells: CellValue[][];
   /** Formatted values (what the user sees), used to spot error results like #REF!. */
@@ -304,12 +306,17 @@ export async function readWorkbook(
   try {
     const { data } = await sheets.spreadsheets.get({
       spreadsheetId,
-      fields: 'namedRanges(range(sheetId)),sheets(properties(title,sheetId),merges)',
+      fields: 'namedRanges(range(sheetId)),sheets(properties(title,sheetId,index),merges)',
     });
     const meta = (data.sheets ?? [])
-      .map((s) => ({ title: s.properties?.title, tabId: s.properties?.sheetId, merges: s.merges ?? [] }))
+      .map((s) => ({
+        title: s.properties?.title,
+        tabId: s.properties?.sheetId,
+        index: s.properties?.index ?? undefined,
+        merges: s.merges ?? [],
+      }))
       .filter(
-        (s): s is { title: string; tabId: number; merges: sheets_v4.Schema$GridRange[] } =>
+        (s): s is { title: string; tabId: number; index: number | undefined; merges: sheets_v4.Schema$GridRange[] } =>
           typeof s.title === 'string' && typeof s.tabId === 'number' && !skipTabs.includes(s.title),
       );
     const ranges = meta.map((s) => `'${s.title.replace(/'/g, "''")}'`);
