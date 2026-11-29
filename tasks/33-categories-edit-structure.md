@@ -1,6 +1,6 @@
 # 33 — Categories editor: rename, add, remove (backend)
 
-- **Status:** Backlog (approved 2026-11-11). From `../../TESTING-1.0.md` #12. **After task 32.**
+- **Status:** Done 2026-11-29 (PR #10). Approved 2026-11-11. From `../../TESTING-1.0.md` #12. **After task 32.**
   Pairs with app task 57 (ledger CR-10).
 - **Size:** 3 pts.
 
