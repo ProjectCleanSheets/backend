@@ -60,7 +60,7 @@ backend/
 │   ├── sheet/
 │   │   ├── structure.ts       — read sheet tabs and category rows; + `/api/sheet/list` (Drive) via rewrite
 │   │   ├── save.ts            — write transaction to sheet + _log tab
-│   │   ├── category.ts        — create new category row
+│   │   ├── category.ts        — categories on a month tab: add (POST), rename (PATCH), remove (DELETE)
 │   │   ├── month.ts           — start a new month tab from the latest one
 │   │   └── budget.ts          — budget overview data
 │   ├── transactions/

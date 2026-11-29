@@ -139,7 +139,8 @@ export async function listTabs(sheets: Sheets, spreadsheetId: string): Promise<s
 }
 
 /**
- * Reads a bounded range from one tab. UNFORMATTED_VALUE returns numbers as
+ * Reads a bounded range from one tab (`FORMULA` to see formulas as typed).
+ * UNFORMATTED_VALUE returns numbers as
  * numbers (not locale-formatted strings like "3.100"), which both structure
  * detection and read-modify-write rely on. Rows come back ragged: the API
  * omits trailing empty cells.
@@ -149,12 +150,13 @@ export async function readRange(
   spreadsheetId: string,
   tab: string,
   range: string,
+  render: 'UNFORMATTED_VALUE' | 'FORMULA' = 'UNFORMATTED_VALUE',
 ): Promise<CellValue[][]> {
   try {
     const { data } = await sheets.spreadsheets.values.get({
       spreadsheetId,
       range: a1Range(tab, range),
-      valueRenderOption: 'UNFORMATTED_VALUE',
+      valueRenderOption: render,
     });
     return (data.values ?? []) as CellValue[][];
   } catch (err) {
@@ -202,6 +204,29 @@ export async function writeCell(
       range: a1Range(tab, cell),
       valueInputOption: 'RAW',
       requestBody: { values: [[value]] },
+    });
+  } catch (err) {
+    throw toSheetsError(err, new SheetsError('SHEET_WRITE_FAILED', 'Could not write to the sheet'));
+  }
+}
+
+/**
+ * Writes literal values to several cells of one tab in one call, so they land
+ * together or not at all. RAW input, as writeCell.
+ */
+export async function writeCells(
+  sheets: Sheets,
+  spreadsheetId: string,
+  tab: string,
+  cells: { cell: string; value: string | number }[],
+): Promise<void> {
+  try {
+    await sheets.spreadsheets.values.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        valueInputOption: 'RAW',
+        data: cells.map(({ cell, value }) => ({ range: a1Range(tab, cell), values: [[value]] })),
+      },
     });
   } catch (err) {
     throw toSheetsError(err, new SheetsError('SHEET_WRITE_FAILED', 'Could not write to the sheet'));
