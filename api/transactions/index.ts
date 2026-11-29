@@ -7,6 +7,7 @@ import {
   EnableBankingError,
   fetchAccountTransactions,
   getSession,
+  type Psu,
 } from '../../lib/enablebanking';
 import { ApiError, sendError, sendFailure } from '../../lib/errors';
 import { buildLogMatcher, LOG_RANGE, LOG_TAB, parseLogRows } from '../../lib/logtab';
@@ -39,13 +40,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     const user = await requireUser(req, res);
     if (!user) return;
 
-    res.status(200).json(await fetchUncategorized(user.userId));
+    res.status(200).json(await fetchUncategorized(user.userId, psuOf(req)));
   } catch (err) {
     if (err instanceof EnableBankingError) {
       return sendEnableBankingError(res, err);
     }
     sendFailure(res, err, 'transactions', 'Could not fetch transactions');
   }
+}
+
+/**
+ * The caller's IP (first hop of x-forwarded-for, which Vercel sets) and user
+ * agent: this fetch is a person refreshing, not a background job. Never logged.
+ */
+export function psuOf(req: Pick<VercelRequest, 'headers'>): Psu {
+  const header = (name: string) => {
+    const value = req.headers[name];
+    return Array.isArray(value) ? value[0] : value;
+  };
+  return { ipAddress: header('x-forwarded-for')?.split(',')[0]?.trim(), userAgent: header('user-agent') };
 }
 
 // Enable Banking failure mapping for the read path: 401 means our app JWT was
@@ -80,6 +93,7 @@ function sendEnableBankingError(res: VercelResponse, err: EnableBankingError): v
 
 async function fetchUncategorized(
   userId: string,
+  psu: Psu,
 ): Promise<{ transactions: QueueTransaction[]; logTabMissing: boolean }> {
   const { data, error } = await getSupabase()
     .from('users')
@@ -127,7 +141,7 @@ async function fetchUncategorized(
     .slice(0, ISO_DATE_LENGTH);
   const fetched: EnableBankingTransaction[] = [];
   for (const accountUid of session.accounts) {
-    fetched.push(...(await fetchAccountTransactions(accountUid, dateFrom)));
+    fetched.push(...(await fetchAccountTransactions(accountUid, dateFrom, psu)));
   }
 
   const { alreadySaved, logTabMissing } = await readLogMatcher(userId, data.sheet_id);

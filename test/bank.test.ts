@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { computeBankStatus } from '../api/auth/bank';
-import { toQueueTransaction } from '../api/transactions';
+import { psuOf, toQueueTransaction } from '../api/transactions';
 import { MS_PER_DAY } from '../lib/constants';
-import type { EnableBankingTransaction } from '../lib/enablebanking';
+import { type EnableBankingTransaction, psuHeaders } from '../lib/enablebanking';
 import { toWholeSecondISO } from '../lib/time';
 
 describe('computeBankStatus', () => {
@@ -110,5 +110,16 @@ describe('toWholeSecondISO', () => {
     assert.equal(toWholeSecondISO(null), '');
     assert.equal(toWholeSecondISO(undefined), '');
     assert.equal(toWholeSecondISO('not a date'), '');
+  });
+});
+
+describe('PSU headers', () => {
+  test("a refresh carries the caller's first-hop IP and user agent", () => {
+    const psu = psuOf({ headers: { 'x-forwarded-for': '203.0.113.7, 10.0.0.1', 'user-agent': 'CleanSheets/1.0 CFNetwork' } });
+    assert.deepEqual(psuHeaders(psu), { 'Psu-Ip-Address': '203.0.113.7', 'Psu-User-Agent': 'CleanSheets/1.0 CFNetwork' });
+  });
+
+  test('a missing value is left out, never sent empty', () => {
+    assert.deepEqual(psuHeaders({ ipAddress: ' ', userAgent: undefined }), {});
   });
 });
