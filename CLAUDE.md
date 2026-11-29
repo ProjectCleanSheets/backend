@@ -58,8 +58,7 @@ backend/
 │   │   ├── google.ts          — setup state + Google Sheets consent + callback
 │   │   └── bank.ts            — Enable Banking connect + callback + status
 │   ├── sheet/
-│   │   ├── list.ts            — list the connected account's spreadsheets (Drive)
-│   │   ├── structure.ts       — read sheet tabs and category rows
+│   │   ├── structure.ts       — read sheet tabs and category rows; + `/api/sheet/list` (Drive) via rewrite
 │   │   ├── save.ts            — write transaction to sheet + _log tab
 │   │   ├── category.ts        — create new category row
 │   │   ├── month.ts           — start a new month tab from the latest one
@@ -348,6 +347,9 @@ refresh token — the token itself is never stored), `user_id`, `expires_at`,
 ## Coding Principles
 - Simple and readable over clever
 - Each `api/` file handles one feature area — no cross-importing between api files
+- **At most 12 files in `api/`.** Vercel's Hobby plan deploys 12 functions; a 13th fails
+  every deployment, and production quietly stays on the last good build. A new endpoint
+  goes into an existing file behind a `vercel.json` rewrite (`?action=…`), like the auth ones
 - Shared logic goes in `lib/` only
 - Sandbox vs production controlled by env var, never by code branching on feature names
 - No over-engineering — if it's not needed for the current feature, don't build it
