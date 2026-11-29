@@ -217,9 +217,23 @@
       },
       "NewCategoryRequest": {
         "type": "object",
-        "required": ["section", "name"],
+        "required": [
+          "section",
+          "name"
+        ],
         "properties": {
-          "section": { "type": "string", "minLength": 1, "maxLength": 40, "example": "Expenses" },
+          "tab": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Month tab to add to (e.g. next month's). Defaults to the current month. Not allowed together with a transaction: saves always go to the current month.",
+            "example": "December"
+          },
+          "section": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "example": "Expenses"
+          },
           "name": {
             "type": "string",
             "minLength": 1,
@@ -255,19 +269,58 @@
           },
           "status": {
             "type": "string",
-            "enum": ["booked", "pending"],
+            "enum": [
+              "booked",
+              "pending"
+            ],
             "description": "The queue entry's `status` at save time — decides how the dedup key matches later (booked: id+amount+date, pending: id only)"
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Return what would change (row, shifted columns, formulas rewritten) without writing. Not allowed with a transaction.",
+            "default": false
           }
         }
       },
       "NewCategoryResult": {
         "type": "object",
-        "required": ["tab", "row"],
+        "required": [
+          "tab",
+          "row"
+        ],
         "properties": {
-          "tab": { "type": "string", "description": "Month tab written to", "example": "July" },
-          "row": { "type": "integer", "description": "1-based sheet row of the new category", "example": 28 },
-          "cell": { "type": "string", "description": "Actual cell written — only when a transaction was categorized", "example": "H28" },
-          "newActual": { "type": "number", "description": "Actual value after the write — only when a transaction was categorized", "example": 89 }
+          "tab": {
+            "type": "string",
+            "description": "Month tab changed",
+            "example": "July"
+          },
+          "row": {
+            "type": "integer",
+            "description": "1-based sheet row of the new category",
+            "example": 28
+          },
+          "cell": {
+            "type": "string",
+            "description": "Actual cell written — only when a transaction was categorized",
+            "example": "H28"
+          },
+          "newActual": {
+            "type": "number",
+            "description": "Actual value after the write — only when a transaction was categorized",
+            "example": 89
+          },
+          "columns": {
+            "type": "string",
+            "description": "Dry run only: the columns that shift, e.g. `K:N`",
+            "example": "K:N"
+          },
+          "formulasChanged": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormulaChange"
+            },
+            "description": "Dry run only: every formula whose text changes, plus the new row's own formulas"
+          }
         }
       },
       "NewMonthRequest": {
@@ -410,6 +463,141 @@
           "after": {
             "type": "string",
             "example": "=November!D18"
+          }
+        }
+      },
+      "RenameCategoryRequest": {
+        "type": "object",
+        "required": [
+          "section",
+          "name",
+          "newName"
+        ],
+        "properties": {
+          "tab": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Month tab to rename on. Defaults to the current month.",
+            "example": "December"
+          },
+          "section": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "example": "Expenses"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "example": "Phone"
+          },
+          "newName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "example": "Mobile",
+            "description": "Refused if the section already has it, or if it reads as structure (a \"Total…\" prefix, a section name)."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "RenameCategoryResult": {
+        "type": "object",
+        "required": [
+          "tab",
+          "cell",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "tab": {
+            "type": "string"
+          },
+          "cell": {
+            "type": "string",
+            "example": "December!K23"
+          },
+          "before": {
+            "type": "string",
+            "example": "Phone"
+          },
+          "after": {
+            "type": "string",
+            "example": "Mobile"
+          }
+        }
+      },
+      "RemoveCategoryRequest": {
+        "type": "object",
+        "required": [
+          "section",
+          "name"
+        ],
+        "properties": {
+          "tab": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Month tab to remove from. Defaults to the current month.",
+            "example": "December"
+          },
+          "section": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "example": "Expenses"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "example": "Phone"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Required when the category has a non-zero Actual this month: removing the row removes that amount from the totals.",
+            "default": false
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Report what would change, including `actual`, without writing.",
+            "default": false
+          }
+        }
+      },
+      "RemoveCategoryResult": {
+        "type": "object",
+        "required": [
+          "tab",
+          "row",
+          "columns",
+          "formulasChanged",
+          "actual"
+        ],
+        "properties": {
+          "tab": {
+            "type": "string"
+          },
+          "row": {
+            "type": "integer",
+            "description": "The row removed"
+          },
+          "columns": {
+            "type": "string",
+            "example": "K:N"
+          },
+          "formulasChanged": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormulaChange"
+            }
+          },
+          "actual": {
+            "type": "number",
+            "description": "The category's Actual this month, removed with the row"
           }
         }
       },
@@ -1046,14 +1234,18 @@
     },
     "/api/sheet/category": {
       "post": {
-        "tags": ["sheet"],
-        "summary": "Create a new category row — optionally categorize a transaction to it in one step",
-        "description": "Creates a new category in the `section` box of the current month tab as a real row inserted inside the box, so every total over the box grows to include it. Only the box's own columns shift (boxes sit side by side), and every formula in the workbook is checked afterwards against exactly how it should read; on any difference the change is undone. The row goes right after the last category when the totals already cover spare rows, otherwise just above the last category. It copies the formatting and formulas (e.g. Left) of the row above; `name` and the optional `budget` are written into it. Refused with 409 and nothing changed when a formula can't be kept intact: e.g. a formula using INDIRECT/OFFSET, a range crossing the box's edge, a merged cell across the row, or totals that can't grow. The message names the cell. A duplicate category name in the section is also rejected with 409. When `transactionId` + `amount` + `date` + `status` are provided, the transaction is saved to the new category in the same request with the exact `/api/sheet/save` semantics: the dedup gate runs BEFORE the row is added (an already-saved transaction leaves no orphan category), and the `_log` entry is written before the Actual cell. If the request dies after the row was added, retrying returns 409 (duplicate category); save the transaction via POST /api/sheet/save instead.",
+        "tags": [
+          "sheet"
+        ],
+        "summary": "Add a category row — optionally categorize a transaction to it in one step",
+        "description": "Creates a new category in the `section` box of the current month tab (or the month tab named in `tab`) as a real row inserted inside the box, so every total over the box grows to include it. Only the box's own columns shift (boxes sit side by side), and every formula in the workbook is checked afterwards against exactly how it should read; on any difference the change is undone. The row goes right after the last category when the totals already cover spare rows, otherwise just above the last category. It copies the formatting and formulas (e.g. Left) of the row above; `name` and the optional `budget` are written into it. Refused with 409 and nothing changed when a formula can't be kept intact: e.g. a formula using INDIRECT/OFFSET, a range crossing the box's edge, a merged cell across the row, or totals that can't grow. The message names the cell. A duplicate category name in the section is also rejected with 409. When `transactionId` + `amount` + `date` + `status` are provided, the transaction is saved to the new category in the same request with the exact `/api/sheet/save` semantics: the dedup gate runs BEFORE the row is added (an already-saved transaction leaves no orphan category), and the `_log` entry is written before the Actual cell. If the request dies after the row was added, retrying returns 409 (duplicate category); save the transaction via POST /api/sheet/save instead.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/NewCategoryRequest" },
+              "schema": {
+                "$ref": "#/components/schemas/NewCategoryRequest"
+              },
               "example": {
                 "section": "Expenses",
                 "name": "Streaming",
@@ -1070,38 +1262,228 @@
           "200": {
             "description": "Created — the new row, plus the Actual cell and value when a transaction was categorized",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/NewCategoryResult" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewCategoryResult"
+                }
+              }
             }
           },
           "400": {
             "description": "Validation failed (`INVALID_REQUEST`) — bad body, save fields not provided together, name conflicts with sheet structure, or no Budget column mapped while `budget` was given",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "`SHEET_NOT_FOUND` (no sheet configured, sheet/month tab not accessible) or `CATEGORY_NOT_FOUND` (section box not found in the tab)",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "405": {
             "description": "Unsupported method",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "409": {
             "description": "Category already exists in the section, the row can't be added without risking a formula (nothing was changed; the message names the cell), or the transaction was already saved (`INVALID_REQUEST`)",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "500": {
             "description": "`SHEET_WRITE_FAILED` (a write failed) or `SUPABASE_ERROR`",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "sheet"
+        ],
+        "summary": "Rename a category",
+        "description": "Writes `newName` into the category's name cell on the month tab (current month unless `tab` is given). Nothing else changes; a name cell holding a formula is refused. Formulas that look a category up by its name text (e.g. SUMIF) are not rewritten.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Renamed (or, with `dryRun`, would be)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenameCategoryResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_REQUEST` — bad body, or the new name reads as sheet structure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "`SHEET_NOT_FOUND` (no such tab) or `CATEGORY_NOT_FOUND` (no such section or category on the tab)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_REQUEST` — the section already has the new name, or the name cell holds a formula",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`SHEET_WRITE_FAILED` (a write failed) or `SUPABASE_ERROR`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "sheet"
+        ],
+        "summary": "Remove a category",
+        "description": "Deletes the category's row inside its box (only the box's columns shift), so every total shrinks to exclude it; every formula in the workbook is checked afterwards and the change undone on any difference. A category with a non-zero Actual needs `confirm: true`. Refused with 409 and nothing changed when a formula elsewhere refers to the row itself (it would become #REF!).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Removed (or, with `dryRun`, would be)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoveCategoryResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_REQUEST` — bad body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "`SHEET_NOT_FOUND` (no such tab) or `CATEGORY_NOT_FOUND`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_REQUEST` — Actual is non-zero and `confirm` wasn't sent, it is the section's only category, or a formula can't be kept intact (the message names the cell). Nothing was changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`SHEET_WRITE_FAILED` (a write failed) or `SUPABASE_ERROR`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }

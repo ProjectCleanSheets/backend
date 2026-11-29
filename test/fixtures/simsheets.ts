@@ -152,6 +152,14 @@ export function simSheets(book: Workbook, options: SimOptions = {}) {
         batchGet: async ({ ranges, valueRenderOption }: { ranges: string[]; valueRenderOption: string }) => ({
           data: { valueRanges: ranges.map((range) => ({ values: readRange(range, valueRenderOption) })) },
         }),
+        batchUpdate: async ({ requestBody }: { requestBody: { data: { range: string; values: CellValue[][] }[] } }) => {
+          for (const { range, values } of requestBody.data) {
+            const [title, a1] = splitRange(range);
+            const m = /^([A-Z]+)(\d+)$/.exec(a1!)!;
+            (byTitle(title).cells[Number(m[2]) - 1] ??= [])[col(m[1]!)] = values[0]![0]!;
+          }
+          return { data: {} };
+        },
         update: async ({ range, requestBody }: { range: string; requestBody: { values: CellValue[][] } }) => {
           const [title, a1] = splitRange(range);
           const tab = byTitle(title);
