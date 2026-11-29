@@ -49,7 +49,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 /**
  * POST — categorize a transaction: add its amount to the section+category
  * Actual cell of the current month tab. The `_log` row is written BEFORE the
- * Actual cell (spec §7b crash-safety): if the Actual write fails, the log
+ * Actual cell: if the Actual write fails, the log
  * entry blocks a retry from double-counting.
  */
 async function handleSave(userId: string, req: VercelRequest, res: VercelResponse): Promise<void> {

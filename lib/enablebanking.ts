@@ -229,7 +229,7 @@ export interface SessionDetails {
 
 /**
  * Revokes a bank session (DELETE /sessions/{id}). Used best-effort on account
- * deletion (task 18) to close the consent at Enable Banking rather than let it
+ * deletion to close the consent at Enable Banking rather than let it
  * lapse at valid_until. There is no refresh token to revoke — the session_id is
  * the only credential — so removing the session is the whole revocation. Throws
  * EnableBankingError on a non-2xx (e.g. an already-expired/unknown session),

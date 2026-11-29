@@ -19,13 +19,13 @@ const REDIRECT_URI =
   process.env.GOOGLE_REDIRECT_URI ?? `${PRODUCTION_ORIGIN}/auth/google/callback`;
 // Deep link the iOS app's ASWebAuthenticationSession listens on.
 const APP_CALLBACK = 'cleansheets://oauth/google';
-// Sheets scope: the stored refresh token must be able to call the Sheets API (task 03).
-// Drive metadata scope (task 22): `spreadsheets` can read and write a sheet whose id
+// Sheets scope: the stored refresh token must be able to call the Sheets API.
+// Drive metadata scope: `spreadsheets` can read and write a sheet whose id
 // you already have, but it cannot *find* one — GET /api/sheet/list needs Drive to
 // enumerate the account's spreadsheets for the app's picker. `metadata.readonly` is
 // the narrowest scope that can: names and ids, never a document's contents. It is
 // Google-"sensitive", so the OAuth app needs verification before public launch —
-// test users can grant it today (ledger CR-02).
+// test users can grant it today.
 const OAUTH_SCOPES = [
   'openid',
   'email',
@@ -107,10 +107,9 @@ async function startOAuth(req: VercelRequest, res: VercelResponse): Promise<void
   const user = await requireUser(req, res);
   if (!user) return;
 
-  // No login_hint: since task 16 the login account is deliberately decoupled from
-  // the Google account that owns the sheet (an Apple user connects whichever
-  // Google account they like), so Google's own account chooser is the right
-  // affordance — and task 19 stopped carrying the login e-mail per request.
+  // No login_hint: the login account is deliberately decoupled from the Google
+  // account that owns the sheet (an Apple user connects whichever Google account
+  // they like), so Google's own account chooser is the right affordance.
   const url = oauthClient().generateAuthUrl({
     access_type: 'offline',
     prompt: 'consent', // force a refresh token even on repeat consent
@@ -124,17 +123,17 @@ async function startOAuth(req: VercelRequest, res: VercelResponse): Promise<void
  * GET /auth/google/callback (rewritten to ?action=callback) — browser redirect
  * from Google. Validates state (CSRF), exchanges the code, and parks the
  * encrypted refresh token behind a one-time handle rather than storing it
- * directly (task 17): the state only proves who *started* the flow, and anyone
+ * directly: the state only proves who *started* the flow, and anyone
  * can be phished into completing a Google consent against someone else's state.
  * The app finalizes the handle under its own verified auth
  * (POST /api/auth/google/finalize), so the refresh token can only ever land on
  * the account that both initiated the flow and re-authenticated. Redirects to the
  * app deep link with the handle attached.
  *
- * Identity is provider-agnostic (task 16): a user (Google OR Apple login) may
+ * Identity is provider-agnostic: a user (Google OR Apple login) may
  * connect any Google account for Sheets access, so the granting account need not
  * equal the login account. Binding to the finalizing caller (not the state)
- * replaces the login==Sheets-account check task 16 had to drop.
+ * is what stops a Sheets grant landing on the wrong account.
  */
 async function handleCallback(req: VercelRequest, res: VercelResponse): Promise<void> {
   const { code, state, error: consentError } = req.query;
@@ -177,7 +176,7 @@ async function handleCallback(req: VercelRequest, res: VercelResponse): Promise<
  * The handle is single-use (deleted up front) and short-lived, and only the
  * account that started the flow may finalize it — so a consent completed against
  * a different user's flow, or a handle replayed on another device, can never
- * attach Google Sheets access to the wrong account (task 17).
+ * attach Google Sheets access to the wrong account.
  */
 async function handleFinalize(req: VercelRequest, res: VercelResponse): Promise<void> {
   const user = await requireUser(req, res);
@@ -236,7 +235,7 @@ async function handleFinalize(req: VercelRequest, res: VercelResponse): Promise<
         res,
         500,
         'SUPABASE_ERROR',
-        'No user row to attach Google Sheets access to — sign in via POST /api/auth/google first',
+        'No user row to attach Google Sheets access to — sign in via POST /api/auth/session first',
       );
     }
     console.error('auth/google: storing Google credentials failed:', updateError.message);

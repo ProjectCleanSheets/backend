@@ -25,7 +25,7 @@ const APPLE_JWKS_URL = 'https://appleid.apple.com/auth/keys';
 
 /**
  * Authenticates an app request: verifies the `Authorization: Bearer
- * <access_token>` header — a backend-issued session token (task 19) — and returns
+ * <access_token>` header — a backend-issued session token — and returns
  * the caller's stable internal identity. Identity comes only from the verified
  * token, never from the request body.
  *

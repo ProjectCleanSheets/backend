@@ -4,7 +4,7 @@ import { toWholeSecondISO } from './time';
 
 export type Drive = drive_v3.Drive;
 
-/** One spreadsheet as the app's sheet picker needs it (task 22). */
+/** One spreadsheet as the app's sheet picker needs it. */
 export interface SpreadsheetInfo {
   id: string;
   name: string;
@@ -19,7 +19,7 @@ const SPREADSHEET_QUERY =
 
 // One page, newest first. A budget spreadsheet is one the user touched recently
 // by definition, so the first page is the answer for every realistic Drive; the
-// picker searches within what it is given rather than paging (task 22 scope).
+// picker searches within what it is given rather than paging.
 const MAX_SPREADSHEETS = 100;
 
 /**
@@ -65,7 +65,7 @@ export async function listSpreadsheets(drive: Drive): Promise<SpreadsheetInfo[]>
 /**
  * The e-mail of the Google account this consent was granted for — the app shows
  * it on the connect-sheet screen, because the sheet account is decoupled from
- * the login account (task 16): an Apple user connects whichever Google account
+ * the login account: an Apple user connects whichever Google account
  * owns their budget, and "which one did I connect?" is otherwise unanswerable.
  */
 export async function getAccountEmail(drive: Drive): Promise<string | null> {
@@ -143,7 +143,7 @@ function toDriveError(err: unknown, step: string): SheetsError {
     status === 403 &&
     (reasons.some((reason) => SCOPE_REASONS.includes(reason)) || SCOPE_MESSAGE.test(message))
   ) {
-    // The stored refresh token predates the Drive scope (task 22). A grant cannot
+    // The stored refresh token predates the Drive scope. A grant cannot
     // gain a scope it was never given, so this is a re-consent — the same user
     // action, and therefore the same code, as an expired grant.
     return new SheetsError(

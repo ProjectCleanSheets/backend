@@ -4,7 +4,7 @@ import { signInWithIdentityToken } from '../../lib/auth';
 import { sendError, sendFailure } from '../../lib/errors';
 import { issueSession, REFRESH_TOKEN_MAX_LENGTH, rotateSession } from '../../lib/session';
 
-// Sign-in and session renewal (task 19). Provider-agnostic on purpose: the same
+// Sign-in and session renewal. Provider-agnostic on purpose: the same
 // two endpoints serve Google and Apple logins, because after the exchange the app
 // only ever holds backend tokens.
 //

@@ -4,7 +4,7 @@ import { MS_PER_DAY } from './constants';
 import { loadEncryptionKey } from './crypto';
 import { getSupabase } from './supabase';
 
-// Backend-issued session tokens (task 19). The provider identity token (Google ID
+// Backend-issued session tokens. The provider identity token (Google ID
 // token / Apple identity token) is verified once, at sign-in, and exchanged for
 // this pair — every other request carries the backend's own access token.
 //

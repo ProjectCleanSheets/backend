@@ -28,7 +28,7 @@ const MAX_BANK_NAME_LENGTH = 100;
 // window the app shows the renew button ("expiring"), after expiry "expired".
 const RENEW_WINDOW_DAYS = 14;
 
-// One-time handle for the two-step connect (task 15): the browser callback parks
+// One-time handle for the two-step connect: the browser callback parks
 // the exchanged session behind this handle and the app finalizes it under its own
 // auth. Minting and single-use consumption live in lib/pendinggrants.ts.
 const finalizeSchema = z.object({
@@ -46,8 +46,8 @@ const startQuerySchema = z.object({
   // Banking and a 400 from here. The iOS app sends `%20` (pinned by a test), so
   // nothing is broken today; this removes the trap for any other client.
   //
-  // Not theoretical: the production ASPSP name confirmed by task 24 is
-  // `Danske Bank`, and every Danish bank in that listing has a space in it.
+  // Not theoretical: the production ASPSP name is `Danske Bank`, and every
+  // Danish bank in that listing has a space in it.
   //
   // Trimmed after decoding so `?bank=+` becomes empty and is refused here with a
   // 400, rather than being forwarded as a lone space for Enable Banking to
@@ -161,8 +161,8 @@ async function startConnect(req: VercelRequest, res: VercelResponse): Promise<vo
 /**
  * GET /auth/bank/callback (rewritten to ?action=callback) — browser redirect
  * from Enable Banking. Validates state (CSRF), exchanges the code for a session,
- * and parks it behind a one-time handle rather than storing it directly (task
- * 15): the state only proves who *started* the flow, and anyone can be phished
+ * and parks it behind a one-time handle rather than storing it directly: the
+ * state only proves who *started* the flow, and anyone can be phished
  * into completing a consent against someone else's state. The app finalizes the
  * handle under its own verified auth (POST /api/auth/bank/finalize), so the
  * session can only ever land on the account that both initiated and
@@ -214,7 +214,7 @@ async function handleCallback(req: VercelRequest, res: VercelResponse): Promise<
  * handle is single-use (deleted up front) and short-lived, and only the account
  * that started the flow may finalize it — so a consent completed against a
  * different user's flow, or a handle replayed on another device, can never
- * attach a bank connection to the wrong account (task 15).
+ * attach a bank connection to the wrong account.
  */
 async function handleFinalize(req: VercelRequest, res: VercelResponse): Promise<void> {
   const user = await requireUser(req, res);
@@ -276,7 +276,7 @@ async function handleFinalize(req: VercelRequest, res: VercelResponse): Promise<
         res,
         500,
         'SUPABASE_ERROR',
-        'No user row to attach the bank connection to — sign in via POST /api/auth/google first',
+        'No user row to attach the bank connection to — sign in via POST /api/auth/session first',
       );
     }
     console.error('auth/bank: storing bank credentials failed:', updateError.message);
@@ -304,8 +304,8 @@ export interface BankStatus {
  */
 export function computeBankStatus(storedExpiry: string | null, now: number): BankStatus {
   const expiryMs = storedExpiry ? new Date(storedExpiry).getTime() : Number.NaN;
-  // Whole seconds on the way out (lib/time.ts) — a row written before task 23,
-  // or one Enable Banking echoed back with milliseconds of its own, is still
+  // Whole seconds on the way out (lib/time.ts) — a stored value with
+  // milliseconds, including one Enable Banking echoed back, is still
   // decodable by the app. '' means there was nothing parseable to serve, which
   // is the same answer as no consent at all, and reports below as `expired`.
   const expiresAt = toWholeSecondISO(storedExpiry) || null;

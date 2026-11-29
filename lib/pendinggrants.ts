@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { getSupabase } from './supabase';
 
-// Shared mechanism for the two-step OAuth connect (tasks 15 & 17). A browser
+// Shared mechanism for the two-step OAuth connect. A browser
 // OAuth callback cannot be trusted to store credentials directly: the `state`
 // only proves who *started* the flow, and anyone can be phished into completing a
 // consent against someone else's state (account-linking / authorization-code

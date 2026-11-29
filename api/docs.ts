@@ -6,7 +6,7 @@ import spec from '../openapi.json';
  *                        token is exchanged for a backend session
  *                        (POST /api/auth/session) and the resulting access token
  *                        is auto-attached to every Try-it-out request, exactly as
- *                        the iOS app does it (task 19).
+ *                        the iOS app does it.
  * GET /api/docs?spec=1 — raw OpenAPI JSON.
  *
  * The page and spec are public; every documented endpoint is auth-gated anyway.

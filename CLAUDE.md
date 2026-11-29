@@ -66,17 +66,31 @@ backend/
 │   ├── transactions/
 │   │   └── index.ts           — fetch transactions from Enable Banking
 │   ├── user/
-│   │   └── config.ts          — get/post user config from Supabase
+│   │   ├── config.ts          — get/post user config from Supabase
+│   │   └── account.ts         — delete the account and all backend-stored data
 │   └── docs.ts                — Swagger UI (serves openapi.json)
 ├── lib/
-│   ├── auth.ts                — request authentication + identity-token sign in
+│   ├── auth.ts                — request authentication (`requireUser`) + identity-token sign in
 │   ├── session.ts             — backend access/refresh token mint, verify, rotate
+│   ├── errors.ts              — error codes, `ApiError`, `sendError`/`sendFailure`
+│   ├── constants.ts           — values more than one file must agree on
 │   ├── supabase.ts            — Supabase client singleton
+│   ├── crypto.ts              — token encryption/decryption
+│   ├── pendinggrants.ts       — one-time handles for the two-step OAuth connects
+│   ├── time.ts                — whole-second timestamps for every date-time served
 │   ├── sheets.ts              — Google Sheets API calls (+ the shared Google OAuth client)
 │   ├── sheetlayout.ts         — reading the dashboard layout from fetched cells (pure; no API calls)
+│   ├── saveflow.ts            — the save pipeline: config, month tab, columns, dedup gate, Actual write
+│   ├── logtab.ts              — the hidden `_log` tab: rows and the dedup key
+│   ├── formularefs.ts         — predicting how references move or rename (pure)
+│   ├── sheetedit.ts           — planning a formula-safe row insert/delete (pure)
+│   ├── sheeteditrun.ts        — applying, checking and undoing a row edit
+│   ├── categoryedit.ts        — add/rename/remove a category on a month tab
+│   ├── budgetedit.ts          — set a budget / move budget between categories
+│   ├── newmonth.ts            — planning a new month tab from the latest one (pure)
+│   ├── newmonthrun.ts         — creating it, checking it, removing it on a mismatch
 │   ├── drive.ts               — Google Drive API helper (metadata only: the sheet picker's list)
-│   ├── enablebanking.ts       — Enable Banking API helper
-│   └── crypto.ts              — token encryption/decryption
+│   └── enablebanking.ts       — Enable Banking API helper
 ├── supabase/migrations/       — SQL migrations
 ├── test/                      — `npm test`: unit tests for the pure logic, + fixtures/
 ├── tasks/                     — task board task files (see TASKS.md)
@@ -231,8 +245,9 @@ a purchase. Catching a spend when it happens is Phase 2 work on the phone side
 (`../TESTING-1.0.md` #4), not something this endpoint can fix.
 
 **Every bank call is "unattended" today.** `lib/enablebanking.ts` sends no PSU headers
-(`Psu-Ip-Address`, `Psu-User-Agent`), so banks count each fetch against the PSD2 limit
-of 4 unattended accesses per day — likely the cause of `../TESTING-1.0.md` #3.
+(`Psu-Ip-Address`, `Psu-User-Agent`), so a bank may count each fetch against PSD2's limit of
+4 unattended accesses per day. Danske does not enforce it (11 fetches in 40 s all answered,
+task 29); task 37 adds the headers for banks that do.
 
 ## Sheet Column Mapping
 Default columns (user-configurable, stored in Supabase):

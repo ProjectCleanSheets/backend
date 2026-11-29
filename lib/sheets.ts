@@ -37,7 +37,7 @@ export class SheetsError extends Error {
  * tokens automatically; a revoked or expired grant surfaces as
  * GOOGLE_TOKEN_EXPIRED on the first API call.
  *
- * Shared with `lib/drive.ts` (task 22) rather than duplicated: this is the one
+ * Shared with `lib/drive.ts` rather than duplicated: this is the one
  * place a refresh token is decrypted, and a second copy of it is the kind of
  * thing that drifts.
  */
@@ -261,7 +261,7 @@ export async function appendRow(
   }
 }
 
-/** Creates a hidden tab (spec §7b: the `_log` audit tab) and returns its numeric id. */
+/** Creates a hidden tab (the `_log` audit tab) and returns its numeric id. */
 export async function addHiddenTab(
   sheets: Sheets,
   spreadsheetId: string,
