@@ -274,9 +274,12 @@ endpoints (§4).
 **Transactions & saving**
 - `GET  /api/transactions` — the bank transaction queue (see product rule below).
 - `POST /api/sheet/save` — categorize a transaction into the sheet. Body:
-  `{ section, category, amount, transactionId, date (YYYY-MM-DD), status: "booked"|"pending" }`.
+  `{ tab?, section, category, amount, transactionId, date (YYYY-MM-DD), status: "booked"|"pending" }`.
+  `tab` is the month tab the app has open; without it the save goes to the
+  current month. The response's `tab` says where it went.
 - `DELETE /api/sheet/save` — undo the most recent save for a `transactionId`
-  (reverses the money only). Body: `{ transactionId }`.
+  (reverses the money only). Body: `{ transactionId, tab? }` — pass the `tab`
+  the save went to, or the current month is assumed.
 
 **Account**
 - `DELETE /api/user/account` — **delete the user's account and all
@@ -316,9 +319,12 @@ show `message` only as a fallback. Codes:
   a booked transaction reappears under a new id. Reconciliation is V2. When saving,
   pass the transaction's `status` (`"booked"`/`"pending"`) through to
   `POST /api/sheet/save` — it affects deduplication.
-- **The app never computes cell references.** Send `{ section, category, amount,
+- **The app never computes cell references.** Send `{ tab?, section, category, amount,
   transactionId, date, status }`; the backend finds the month tab and the
   section+category row and does the read-modify-write.
+- **A save goes to the tab the app has open** when it sends `tab` — so a salary
+  paid on 28 November can be filed into December once December is started
+  (`POST /api/sheet/month` with `month: "December"` works before the 1st).
 - **Undo reverses money only** — the category row created by a save stays.
 - **A month with no tab answers `SHEET_NOT_FOUND`** on save, undo, new category
   and budget — including when the only tab with this month's name is **last

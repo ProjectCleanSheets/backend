@@ -11,7 +11,7 @@ import {
   MAX_TRANSACTION_ID_LENGTH,
 } from '../../lib/constants';
 import { sendError, sendFailure } from '../../lib/errors';
-import { addToActual, appendLogEntry, assertNotAlreadySaved, loadSheetConfig, resolveColumns, type SheetConfig } from '../../lib/saveflow';
+import { addToActual, appendLogEntry, assertNotAlreadySaved, loadSheetConfig, resolveColumns, resolveSaveTab, type SheetConfig } from '../../lib/saveflow';
 import { getSheetsForUser, listTabInfo, type Sheets } from '../../lib/sheets';
 
 const tab = z.string().trim().min(1).max(MAX_TAB_NAME_LENGTH).optional();
@@ -19,8 +19,8 @@ const section = z.string().trim().min(1).max(MAX_SECTION_NAME_LENGTH);
 const name = z.string().trim().min(1).max(MAX_CATEGORY_NAME_LENGTH);
 
 // The optional save half needs the full dedup key (id + amount + date + status —
-// see lib/logtab.ts), so the four fields come together or not at all, and only
-// on the current month: a save always lands there.
+// see lib/logtab.ts), so the four fields come together or not at all, and
+// never with dryRun. A save may name its tab, like POST /api/sheet/save.
 const createSchema = z
   .object({
     tab,
@@ -40,8 +40,8 @@ const createSchema = z
     },
     { message: 'transactionId, amount, date and status must be provided together' },
   )
-  .refine((body) => body.transactionId === undefined || (body.tab === undefined && !body.dryRun), {
-    message: 'A transaction can only be saved to the current month, without dryRun',
+  .refine((body) => body.transactionId === undefined || !body.dryRun, {
+    message: 'A transaction cannot be saved with dryRun',
   });
 
 const renameSchema = z.object({ tab, section, name, newName: name, dryRun: z.boolean().optional() });
@@ -99,6 +99,7 @@ async function create(sheets: Sheets, config: SheetConfig, body: z.infer<typeof 
       : null;
   if (save) {
     const tabs = await listTabInfo(sheets, config.sheetId);
+    resolveSaveTab(tabs, body.tab);
     await assertNotAlreadySaved(sheets, config.sheetId, tabs, { id: save.transactionId, amount: save.amount, date: save.date });
   }
 

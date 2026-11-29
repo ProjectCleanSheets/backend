@@ -30,6 +30,7 @@ Newest first. Full verification notes: [`tasks/DONE-LOG.md`](tasks/DONE-LOG.md).
 
 ### Phase 2
 
+- [47 — Save into the tab the app has open](tasks/47-save-to-open-tab.md) · 1 pt · 2026-11-29
 - [37 — Send PSU headers on user-initiated bank fetches](tasks/37-psu-headers.md) · 1 pt · 2026-11-29
 - [43 — Comment and CLAUDE.md sweep](tasks/43-comment-sweep.md) · 2 pts · 2026-11-29
 - [44 — Document what each error code really covers](tasks/44-error-codes-doc.md) · 1 pt · 2026-11-29
