@@ -1,6 +1,6 @@
 # 35 — Start a new month (backend)
 
-- **Status:** Backlog (approved 2026-11-11). From `../../TESTING-1.0.md` #5. **After task 32.**
+- **Status:** Done 2026-11-29 (PR #8). Approved 2026-11-11. From `../../TESTING-1.0.md` #5. **After task 32.**
   Pairs with app task 59 (ledger CR-10).
 - **Size:** 3 pts.
 
@@ -23,3 +23,17 @@
 Against a copy of the owner's sheet: November is created from October with every formula
 intact, carry-over references rolled forward, plain actuals empty, and the summary matches
 what happened. A sheet with an unreadable formula is refused with nothing left behind.
+
+## Done note
+- Endpoint: `POST /api/sheet/month { month?, dryRun?, approve?: [cell] }` → summary (`source`, `target`,
+  `archived`, `cleared`, `formulasKept`, `referencesRolled`, `labelsRenamed`, `proposals`, `resolves`, `created`).
+- Source is the month before the target, else the last month tab in sheet order; references roll by the gap.
+- **Last year's tab** (same name, before the source) is renamed `<Month> <year-1>` in the same batchUpdate (owner, 2026-11-29).
+  `findMonthTab` treats such a tab as missing, so saves/undo/new category/budget answer 404 on the 1st until the month is started.
+  It only applies when the sheet is in month order (month-2 before month-1); otherwise names alone decide, as before.
+- Not handled: the Start/End date cells are copied unchanged (the owner's sheet doesn't keep them current anyway), and a
+  yearly summary that *needs a new column* for the month gets no proposal — only references to a missing tab plainly
+  meaning this month (e.g. `Dec`) are proposed.
+- Live, on the owner's test copy (`1Dkw…`, now named "test clean sheets"): dry run changed nothing; run: Dec → `December 2025`
+  with identical cells, new December after November, 39/39 formulas (C8 rolled), 19/19 actuals emptied, B2 renamed, only
+  approved `Overview!C4` changed, no new errors; repeat refused 409; copy restored to its original state.
