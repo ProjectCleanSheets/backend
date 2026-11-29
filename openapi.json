@@ -270,6 +270,138 @@
           "newActual": { "type": "number", "description": "Actual value after the write — only when a transaction was categorized", "example": 89 }
         }
       },
+      "NewMonthRequest": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "description": "English month name of the tab to create. Defaults to the current month (UTC).",
+            "example": "December"
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Return the summary without changing the sheet.",
+            "default": false
+          },
+          "approve": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Cells from a dry run's `proposals` to apply along with the month, e.g. `Overview!C4`. Other tabs are never changed otherwise.",
+            "example": [
+              "Overview!C4"
+            ]
+          }
+        }
+      },
+      "NewMonthResult": {
+        "type": "object",
+        "required": [
+          "source",
+          "target",
+          "created",
+          "cleared",
+          "formulasKept",
+          "referencesRolled",
+          "labelsRenamed",
+          "proposals",
+          "resolves"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "The tab copied: the month before `target`, else the last month tab in sheet order.",
+            "example": "November"
+          },
+          "target": {
+            "type": "string",
+            "example": "December"
+          },
+          "created": {
+            "type": "boolean",
+            "description": "false for a dry run."
+          },
+          "cleared": {
+            "type": "array",
+            "description": "Plain numbers emptied in each mapped section's Actual column. Formula cells are kept.",
+            "items": {
+              "type": "object",
+              "required": [
+                "section",
+                "category",
+                "cell"
+              ],
+              "properties": {
+                "section": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "cell": {
+                  "type": "string",
+                  "example": "December!H13"
+                }
+              }
+            }
+          },
+          "formulasKept": {
+            "type": "integer",
+            "description": "Formulas copied onto the new tab (all of them)."
+          },
+          "referencesRolled": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormulaChange"
+            },
+            "description": "New-tab formulas whose month references moved forward."
+          },
+          "labelsRenamed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Text cells that held the old month's name and now hold the new one."
+          },
+          "proposals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormulaChange"
+            },
+            "description": "Formulas on other tabs that point at a missing tab plainly meant to be this month (e.g. `Dec`). Applied only when listed in `approve`."
+          },
+          "resolves": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Other-tab formulas that already name the new month and start working once it exists. No change needed."
+          }
+        }
+      },
+      "FormulaChange": {
+        "type": "object",
+        "required": [
+          "cell",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "cell": {
+            "type": "string",
+            "example": "December!C8"
+          },
+          "before": {
+            "type": "string",
+            "example": "=October!D18"
+          },
+          "after": {
+            "type": "string",
+            "example": "=November!D18"
+          }
+        }
+      },
       "SheetStructure": {
         "type": "object",
         "required": ["tab", "sections"],
@@ -959,6 +1091,93 @@
             "description": "`SHEET_WRITE_FAILED` (a write failed) or `SUPABASE_ERROR`",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/sheet/month": {
+      "post": {
+        "tags": [
+          "sheet"
+        ],
+        "summary": "Start a new month tab from the latest one",
+        "description": "Duplicates the latest month tab under the new month's name in one atomic update. Every formula is kept; references to month tabs move forward by the gap between the two months (`=October!D18` in November becomes `=November!D18` in December); plain numbers in each mapped section's Actual cells are emptied; text cells holding the old month's name get the new one. Other tabs change only for approved `proposals`. Afterwards every formula in the workbook is checked; on any difference the new tab is deleted and approved changes are reverted (409). Refused with 409 and nothing created when the tab already exists, or a formula can't be rolled forward (INDIRECT/IMPORTRANGE naming a month in text, or a reference that would land on a missing tab). The message names the cell. Run with `dryRun` first and show the summary.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMonthRequest"
+              },
+              "example": {
+                "dryRun": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was done (or, with `dryRun`, would be done)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewMonthResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_REQUEST` — bad body or not an English month name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "`SHEET_NOT_FOUND` — no sheet configured, sheet not accessible, or no month tab to copy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_REQUEST` — the month already exists, a formula can't be rolled forward, an `approve` cell has no proposal, or the copy didn't match the plan and was removed. Nothing is left changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`SHEET_WRITE_FAILED` (a write failed) or `SUPABASE_ERROR`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }

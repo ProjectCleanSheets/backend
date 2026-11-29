@@ -62,6 +62,7 @@ backend/
 │   │   ├── structure.ts       — read sheet tabs and category rows
 │   │   ├── save.ts            — write transaction to sheet + _log tab
 │   │   ├── category.ts        — create new category row
+│   │   ├── month.ts           — start a new month tab from the latest one
 │   │   └── budget.ts          — budget overview data
 │   ├── transactions/
 │   │   └── index.ts           — fetch transactions from Enable Banking

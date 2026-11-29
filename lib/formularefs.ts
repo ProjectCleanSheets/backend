@@ -84,6 +84,28 @@ export function referencedSheets(formula: string): string[] {
 }
 
 /**
+ * The formula with each explicit sheet prefix renamed by `rename` (null keeps
+ * it). A prefix that was quoted stays quoted; a new name that needs quotes gets them.
+ */
+export function renameSheetRefs(formula: string, rename: (name: string) => string | null): string {
+  return mapRefs(formula, (m) => {
+    const [whole, prefix] = m;
+    const name = sheetName(prefix);
+    if (!prefix || name === null) return whole;
+    const next = rename(name);
+    if (next === null || next === name) return whole;
+    const quoted = prefix.startsWith("'") || !/^[A-Za-z_][A-Za-z0-9_.]*$/.test(next);
+    const newPrefix = quoted ? `'${next.replace(/'/g, "''")}'!` : `${next}!`;
+    return newPrefix + whole.slice(prefix.length);
+  });
+}
+
+/** The string literals in a formula, unescaped. */
+export function stringLiterals(formula: string): string[] {
+  return [...formula.matchAll(/"((?:[^"]|"")*)"/g)].map((m) => m[1]!.replace(/""/g, '"'));
+}
+
+/**
  * The formula as it should read after `shift`, for a formula that lives on
  * `homeTab`. References to other tabs are left alone.
  */
