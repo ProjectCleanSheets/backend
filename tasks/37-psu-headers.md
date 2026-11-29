@@ -1,6 +1,6 @@
 # 37 — Send PSU headers on user-initiated bank fetches
 
-- **Status:** Backlog, low priority. Split out of task 29 (2026-11-15).
+- **Status:** Done 2026-11-29 (PR #15); not yet seen live (needs one real refresh from the app). Was low priority. Split out of task 29 (2026-11-15).
 - **Size:** 1 pt.
 
 ## Why

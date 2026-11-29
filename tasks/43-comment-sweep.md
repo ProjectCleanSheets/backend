@@ -1,6 +1,6 @@
 # 43 — Comment and CLAUDE.md sweep
 
-- **Status:** Backlog. From task 30 finding #5 (`tasks/30-code-health-review-findings.md`), accepted 2026-11-17.
+- **Status:** Done 2026-11-29 (PR #14). From task 30 finding #5 (`tasks/30-code-health-review-findings.md`), accepted 2026-11-17.
 - **Size:** 2 pts.
 
 ## Why

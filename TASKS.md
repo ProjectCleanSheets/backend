@@ -12,7 +12,7 @@ Single source of truth for backend work. One task = one branch = one agent sessi
 file in `tasks/` and a Backlog entry *before* implementation starts — no untracked work.
 
 Story points use the classic Fibonacci scale (1, 2, 3, 5, 8, 13).
-Remaining: **3 pts.**
+Remaining: **0 pts.**
 
 **Phase 2 (from 2026-11-11).** V1 is live in production. The next backlog comes from
 the owner's hands-on testing, logged raw in `../TESTING-1.0.md`; an entry there is not a
@@ -23,27 +23,15 @@ task until it has a task file and a Backlog line here.
 - (none)
 
 ## Backlog
-Ordered by priority (set 2026-11-15). Waves: **1** daily-use fixes → **2** review and
-conventions before the big builds → **3** sheet features, with **new month (35) merged
-by ~2026-11-27** so app 59 is live before 2026-12-01. If 35 slips, an agent creates the
-December tab with a one-off script so saves keep working.
-
-**Wave 1: daily use** (the stale-refresh fix for #3 is app 52 + 53; see task 29's finding)
-- (none left on the backend)
-
-**Wave 2: before building more** (from 30's findings; 38 → 39 → 40 are on the path to 35)
-- [43 — Comment and CLAUDE.md sweep](tasks/43-comment-sweep.md) · 2 pts · after 31
-
-**Wave 3: the sheet from the app**
-
-**Wave 4: low priority**
-- [37 — Send PSU headers on user-initiated bank fetches](tasks/37-psu-headers.md) · 1 pt · Danske doesn't need it today (task 29); protects other banks
+Empty as of 2026-11-29: waves 1–4 are done. New work comes from `../TESTING-1.0.md`.
 
 ## Done
 Newest first. Full verification notes: [`tasks/DONE-LOG.md`](tasks/DONE-LOG.md).
 
 ### Phase 2
 
+- [37 — Send PSU headers on user-initiated bank fetches](tasks/37-psu-headers.md) · 1 pt · 2026-11-29
+- [43 — Comment and CLAUDE.md sweep](tasks/43-comment-sweep.md) · 2 pts · 2026-11-29
 - [44 — Document what each error code really covers](tasks/44-error-codes-doc.md) · 1 pt · 2026-11-29
 - [41 — Shared handler plumbing and error classes](tasks/41-handler-plumbing.md) · 2 pts · 2026-11-29
 - [42 — Two small naming fixes](tasks/42-naming.md) · 1 pt · 2026-11-29
