@@ -94,7 +94,8 @@ async function setupState(req: VercelRequest, res: VercelResponse): Promise<void
     userId: user.userId,
     provider: user.provider,
     hasConfig: data.sheet_id !== null,
-    hasSheetsAccess: data.google_refresh_token !== null,
+    // A test profile has no Google account; the test world stands in for the sheet.
+    hasSheetsAccess: data.google_refresh_token !== null || user.provider === 'test',
   });
 }
 
@@ -106,6 +107,9 @@ async function setupState(req: VercelRequest, res: VercelResponse): Promise<void
 async function startOAuth(req: VercelRequest, res: VercelResponse): Promise<void> {
   const user = await requireUser(req, res);
   if (!user) return;
+  if (user.provider === 'test') {
+    return sendError(res, 400, 'INVALID_REQUEST', 'Test profiles use the mock bank and have no Google Sheet');
+  }
 
   // No login_hint: the login account is deliberately decoupled from the Google
   // account that owns the sheet (an Apple user connects whichever Google account
@@ -181,6 +185,9 @@ async function handleCallback(req: VercelRequest, res: VercelResponse): Promise<
 async function handleFinalize(req: VercelRequest, res: VercelResponse): Promise<void> {
   const user = await requireUser(req, res);
   if (!user) return;
+  if (user.provider === 'test') {
+    return sendError(res, 400, 'INVALID_REQUEST', 'Test profiles use the mock bank and have no Google Sheet');
+  }
 
   const parsed = finalizeSchema.safeParse(req.body);
   if (!parsed.success) {

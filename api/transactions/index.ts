@@ -13,6 +13,8 @@ import { ApiError, sendError, sendFailure } from '../../lib/errors';
 import { buildLogMatcher, LOG_RANGE, LOG_TAB, parseLogRows } from '../../lib/logtab';
 import { getSheetsForUser, listTabs, readRange } from '../../lib/sheets';
 import { getSupabase } from '../../lib/supabase';
+import { mockTransactions } from '../../lib/mockbank';
+import { requestNow } from '../../lib/testworld';
 
 // How far back the queue looks. PSD2 banks serve at least 90 days without
 // re-authentication; 30 days comfortably covers "transactions since I last
@@ -40,6 +42,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     const user = await requireUser(req, res);
     if (!user) return;
 
+    if (user.provider === 'test') {
+      // Test profiles read the mock bank and have no sheet, so nothing is filed yet.
+      return void res.status(200).json(mockQueue(requestNow(req)));
+    }
     res.status(200).json(await fetchUncategorized(user.userId, psuOf(req)));
   } catch (err) {
     if (err instanceof EnableBankingError) {
@@ -152,6 +158,15 @@ async function fetchUncategorized(
     .sort((a, b) => b.date.localeCompare(a.date));
 
   return { transactions, logTabMissing };
+}
+
+/** The queue a test profile sees: the mock bank's transactions, mapped as real ones are. */
+export function mockQueue(now: Date): { transactions: QueueTransaction[]; logTabMissing: boolean } {
+  const transactions = mockTransactions(now)
+    .map(toQueueTransaction)
+    .filter((tx): tx is QueueTransaction => tx !== null)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  return { transactions, logTabMissing: false };
 }
 
 // Builds the already-saved matcher from the sheet's _log tab (the composite-key

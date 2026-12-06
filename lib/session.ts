@@ -1,5 +1,6 @@
 import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { AuthProvider } from './auth';
+import { testWorldEnabled } from './testworld';
 import { MS_PER_DAY } from './constants';
 import { loadEncryptionKey } from './crypto';
 import { getSupabase } from './supabase';
@@ -115,10 +116,14 @@ export function verifyAccessToken(token: string): AccessTokenClaims | null {
   if (typeof claims.sub !== 'string' || !claims.sub) {
     return null;
   }
-  if (claims.provider !== 'google' && claims.provider !== 'apple') {
-    return null;
+  const provider = claims.provider;
+  if (provider === 'google' || provider === 'apple') {
+    return { userId: claims.sub, provider };
   }
-  return { userId: claims.sub, provider: claims.provider };
+  if (provider === 'test' && testWorldEnabled()) {
+    return { userId: claims.sub, provider };
+  }
+  return null;
 }
 
 // Decodes a base64url JWT segment as JSON. Only ever called after the signature
@@ -213,5 +218,9 @@ export async function rotateSession(refreshToken: string): Promise<SessionTokens
     return null;
   }
 
+  // A test profile's session dies with the test world.
+  if (user.auth_provider === 'test' && !testWorldEnabled()) {
+    return null;
+  }
   return issueSession(userId, user.auth_provider as AuthProvider);
 }
