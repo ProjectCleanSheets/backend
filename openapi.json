@@ -50,6 +50,13 @@
           }
         }
       },
+      "TestSessionRequest": {
+        "type": "object",
+        "description": "Test world only; see POST /api/auth/session.",
+        "properties": {
+          "testProfile": { "type": "string", "enum": ["owner-test", "friend-test"] }
+        }
+      },
       "SessionTokens": {
         "type": "object",
         "description": "A backend session. Returned by sign-in and by refresh; the refresh response omits userId/provider (they are unchanged).",
@@ -69,7 +76,7 @@
             "example": 3600
           },
           "userId": { "type": "string", "description": "Stable internal user id (uuid). Sign-in only." },
-          "provider": { "type": "string", "enum": ["google", "apple"], "description": "Login provider of the verified identity token. Sign-in only." }
+          "provider": { "type": "string", "enum": ["google", "apple", "test"], "description": "Login provider of the verified identity token. Sign-in only." }
         }
       },
       "ColumnMapping": {
@@ -860,8 +867,14 @@
       "post": {
         "tags": ["auth"],
         "summary": "Sign in — exchange a provider identity token for a backend session",
-        "description": "The one place a provider identity token is accepted. Send `Authorization: Bearer <identity_token>` (a Google ID token or an Apple identity token); it is verified once — signature, issuer, audience, expiry — the internal user row is provisioned on first sign-in, and a session token pair is returned. Every other endpoint then takes the returned `accessToken` as Bearer.\n\nThis exists because an Apple identity token expires in ~10 minutes and cannot be refreshed on-device: re-verifying it per request would log Sign-in-with-Apple users out constantly.",
+        "description": "The one place a provider identity token is accepted. Send `Authorization: Bearer <identity_token>` (a Google ID token or an Apple identity token); it is verified once — signature, issuer, audience, expiry — the internal user row is provisioned on first sign-in, and a session token pair is returned. Every other endpoint then takes the returned `accessToken` as Bearer.\n\nThis exists because an Apple identity token expires in ~10 minutes and cannot be refreshed on-device: re-verifying it per request would log Sign-in-with-Apple users out constantly.\n\n**Test world only** (a local or preview backend with `TEST_WORLD=1`, never production): the JSON body `{ \"testProfile\": \"owner-test\" }` (or `friend-test`) signs in that test profile with no identity token. It is provisioned as already set up, its transactions come from the mock bank, and it has no Google Sheet. Requests may then send `X-Test-Now` (an ISO date) to move the clock. Outside the test world the body is ignored.",
         "security": [{ "identityToken": [] }],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/TestSessionRequest" } }
+          }
+        },
         "responses": {
           "200": {
             "description": "Signed in — store both tokens (the refresh token in the keychain)",
@@ -869,6 +882,12 @@
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/SessionTokens" }
               }
+            }
+          },
+          "400": {
+            "description": "Unknown test profile (test world only)",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
             }
           },
           "401": {
@@ -947,7 +966,7 @@
                   "type": "object",
                   "properties": {
                     "userId": { "type": "string", "description": "Stable internal user id (uuid)" },
-                    "provider": { "type": "string", "enum": ["google", "apple"], "description": "Login provider of the verified token" },
+                    "provider": { "type": "string", "enum": ["google", "apple", "test"], "description": "Login provider of the verified token" },
                     "hasConfig": { "type": "boolean", "description": "true when a sheet_id is saved" },
                     "hasSheetsAccess": { "type": "boolean", "description": "true when a Sheets-scope refresh token is stored" }
                   }

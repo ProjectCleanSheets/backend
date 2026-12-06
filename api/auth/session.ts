@@ -1,8 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { signInWithIdentityToken } from '../../lib/auth';
+import { signInTestProfile, signInWithIdentityToken } from '../../lib/auth';
 import { sendError, sendFailure } from '../../lib/errors';
 import { issueSession, REFRESH_TOKEN_MAX_LENGTH, rotateSession } from '../../lib/session';
+import { isTestProfile, testWorldEnabled } from '../../lib/testworld';
 
 // Sign-in and session renewal. Provider-agnostic on purpose: the same
 // two endpoints serve Google and Apple logins, because after the exchange the app
@@ -36,6 +37,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
  * a session token pair; the user row is provisioned on first sign-in.
  */
 async function exchange(req: VercelRequest, res: VercelResponse): Promise<void> {
+  // Test world only: `{ "testProfile": "owner-test" }` signs in a test profile
+  // with no identity token. Anywhere else the field is ignored.
+  const testProfile = (req.body as { testProfile?: unknown } | undefined)?.testProfile;
+  if (testProfile !== undefined && testWorldEnabled()) {
+    if (!isTestProfile(testProfile)) {
+      return sendError(res, 400, 'INVALID_REQUEST', 'Unknown test profile');
+    }
+    const testUser = await signInTestProfile(testProfile);
+    const testTokens = await issueSession(testUser.userId, testUser.provider);
+    return void res.status(200).json({ ...testTokens, userId: testUser.userId, provider: testUser.provider });
+  }
+
   const user = await signInWithIdentityToken(req);
   if (!user) {
     return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid identity token');

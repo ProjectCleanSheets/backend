@@ -350,3 +350,18 @@ show `message` only as a fallback. Codes:
 6. Load data: `GET /api/sheet/budget`, `GET /api/transactions`.
 7. Provide, in Settings: bank status/reconnect, and **account deletion**
    (`DELETE /api/user/account`).
+
+## Test world (development only)
+
+A local backend (`vercel dev` with `TEST_WORLD=1` in `backend/.env`) or a preview
+deployment with that variable can run without the real bank or a Google Sheet. It is
+refused in production, and when `SUPABASE_URL` is the production database.
+
+- **Sign in:** `POST /api/auth/session` with the JSON body `{ "testProfile": "owner-test" }`
+  (or `"friend-test"`) and no identity token. The profile is created already set up:
+  `POST /api/auth/google` reports `hasSheetsAccess`/`hasConfig` true, the bank status is
+  healthy, and `GET /api/user/config` returns a column mapping. `provider` is `"test"`.
+- **Transactions:** `GET /api/transactions` answers from the mock bank, in the real
+  shape. Sheet endpoints answer `404 SHEET_NOT_FOUND`: a test profile has no sheet.
+- **Clock:** send `X-Test-Now: 2027-01-02` on any request to move "now". The mock
+  bank's dates follow it.

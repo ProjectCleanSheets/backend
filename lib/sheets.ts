@@ -44,11 +44,15 @@ export class SheetsError extends Error {
 export async function getGoogleAuthForUser(userId: string): Promise<GoogleAuthClient> {
   const { data, error } = await getSupabase()
     .from('users')
-    .select('google_refresh_token')
+    .select('google_refresh_token, auth_provider')
     .eq('id', userId)
     .maybeSingle();
   if (error) {
     throw new SheetsError('SUPABASE_ERROR', 'Could not load stored Google credentials');
+  }
+  // The test world never reaches Google: a test profile has no sheet behind it.
+  if (data?.auth_provider === 'test') {
+    throw new SheetsError('SHEET_NOT_FOUND', 'Test profiles have no Google Sheet');
   }
   if (!data?.google_refresh_token) {
     throw new SheetsError(

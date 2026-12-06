@@ -2,13 +2,15 @@ import { createHmac, createPublicKey, createVerify, hkdfSync, timingSafeEqual } 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { sendError } from './errors';
 import { OAuth2Client } from 'google-auth-library';
-import { loadEncryptionKey } from './crypto';
+import { encryptToken, loadEncryptionKey } from './crypto';
 import { verifyAccessToken } from './session';
 import { getSupabase } from './supabase';
+import type { TestProfile } from './testworld';
 
 const verifierClient = new OAuth2Client();
 
-export type AuthProvider = 'google' | 'apple';
+// 'test' = a test-world profile (lib/testworld.ts); refused outside the test world.
+export type AuthProvider = 'google' | 'apple' | 'test';
 
 export interface AuthedUser {
   // Stable internal identity (users.id, a uuid) — the single key every query
@@ -282,6 +284,35 @@ async function resolveUserId(provider: AuthProvider, subject: string): Promise<s
   }
   return created.id as string;
 }
+
+/**
+ * Signs in a test-world profile, provisioning it on first use as an account that
+ * is already set up: a stand-in sheet config and a mock bank consent, so the app
+ * lands on the queue. The caller must have checked `testWorldEnabled()`.
+ */
+export async function signInTestProfile(profile: TestProfile): Promise<AuthedUser> {
+  const userId = await resolveUserId('test', profile);
+  const { error } = await getSupabase()
+    .from('users')
+    .update({
+      sheet_id: 'test-world',
+      column_mapping: TEST_COLUMN_MAPPING,
+      bank_access_token: encryptToken('mock-bank'),
+      bank_token_expiry: new Date(Date.now() + TEST_CONSENT_MS).toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', userId);
+  if (error) {
+    throw new Error(`test profile setup failed: ${error.message}`);
+  }
+  return { userId, provider: 'test' };
+}
+
+// Read by the app only to decide that setup is finished; no sheet sits behind it.
+const TEST_COLUMN_MAPPING = {
+  Expenses: { category_col: 'F', budget_col: 'G', actual_col: 'H' },
+};
+const TEST_CONSENT_MS = 90 * 86_400_000;
 
 // OAuth `state` parameter: HMAC-signed payload binding the consent flow to the
 // user who initiated it (CSRF protection). Key is derived from ENCRYPTION_KEY so

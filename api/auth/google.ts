@@ -94,7 +94,8 @@ async function setupState(req: VercelRequest, res: VercelResponse): Promise<void
     userId: user.userId,
     provider: user.provider,
     hasConfig: data.sheet_id !== null,
-    hasSheetsAccess: data.google_refresh_token !== null,
+    // A test profile has no Google account; the test world stands in for the sheet.
+    hasSheetsAccess: data.google_refresh_token !== null || user.provider === 'test',
   });
 }
 
