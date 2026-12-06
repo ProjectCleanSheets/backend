@@ -42,7 +42,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return sendError(res, 500, 'SUPABASE_ERROR', 'Could not delete account');
     }
 
-    if (existing) {
+    // A test profile's "consent" is the mock bank: nothing external to revoke.
+    if (existing && user.provider !== 'test') {
       // Best-effort: a revocation failure is logged but must not fail deletion.
       await revokeGoogle(existing.google_refresh_token as string | null);
       await revokeBank(existing.bank_access_token as string | null);

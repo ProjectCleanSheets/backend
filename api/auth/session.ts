@@ -49,6 +49,9 @@ async function exchange(req: VercelRequest, res: VercelResponse): Promise<void> 
     return void res.status(200).json({ ...testTokens, userId: testUser.userId, provider: testUser.provider });
   }
 
+  if (testWorldEnabled()) {
+    return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'This backend runs the test world: sign in with a test profile');
+  }
   const user = await signInWithIdentityToken(req);
   if (!user) {
     return sendError(res, 401, 'GOOGLE_TOKEN_EXPIRED', 'Missing or invalid identity token');

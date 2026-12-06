@@ -14,6 +14,12 @@ describe('test world switch', () => {
     assert.equal(testWorldEnabled({ ...DEV, SUPABASE_URL: 'https://prod.supabase.co' }), false);
   });
 
+  test('fails closed: off on a Vercel preview, and off when the production database is not named', () => {
+    assert.equal(testWorldEnabled({ ...DEV, VERCEL_ENV: 'preview' }), false);
+    assert.equal(testWorldEnabled({ ...DEV, SUPABASE_PROD_URL: undefined }), false);
+    assert.equal(testWorldEnabled({ ...DEV, VERCEL_ENV: undefined }), true);
+  });
+
   test('only the two named profiles exist', () => {
     assert.equal(isTestProfile('owner-test'), true);
     assert.equal(isTestProfile('friend-test'), true);

@@ -136,6 +136,9 @@ function sendEnableBankingError(res: VercelResponse, err: EnableBankingError): v
 async function startConnect(req: VercelRequest, res: VercelResponse): Promise<void> {
   const user = await requireUser(req, res);
   if (!user) return;
+  if (user.provider === 'test') {
+    return sendError(res, 400, 'INVALID_REQUEST', 'Test profiles use the mock bank and have no Google Sheet');
+  }
 
   const parsed = startQuerySchema.safeParse(req.query);
   if (!parsed.success) {
@@ -219,6 +222,9 @@ async function handleCallback(req: VercelRequest, res: VercelResponse): Promise<
 async function handleFinalize(req: VercelRequest, res: VercelResponse): Promise<void> {
   const user = await requireUser(req, res);
   if (!user) return;
+  if (user.provider === 'test') {
+    return sendError(res, 400, 'INVALID_REQUEST', 'Test profiles use the mock bank and have no Google Sheet');
+  }
 
   const parsed = finalizeSchema.safeParse(req.body);
   if (!parsed.success) {

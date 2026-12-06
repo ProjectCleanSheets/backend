@@ -353,9 +353,11 @@ show `message` only as a fallback. Codes:
 
 ## Test world (development only)
 
-A local backend (`vercel dev` with `TEST_WORLD=1` in `backend/.env`) or a preview
-deployment with that variable can run without the real bank or a Google Sheet. It is
-refused in production, and when `SUPABASE_URL` is the production database.
+A local backend (`npm run dev` in `backend/`, with `TEST_WORLD=1` in `backend/.env`) can
+run without the real bank or a Google Sheet. It runs only on a local server, never on a
+Vercel preview or production, and only when `SUPABASE_PROD_URL` is set and differs from
+`SUPABASE_URL`. While it is on, the backend serves test profiles only: Google and Apple
+sign-in are refused, and test profiles can't start a bank or Google consent.
 
 - **Sign in:** `POST /api/auth/session` with the JSON body `{ "testProfile": "owner-test" }`
   (or `"friend-test"`) and no identity token. The profile is created already set up:

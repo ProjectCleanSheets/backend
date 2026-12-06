@@ -10,15 +10,16 @@ export const TEST_PROFILES = ['owner-test', 'friend-test'] as const;
 export type TestProfile = (typeof TEST_PROFILES)[number];
 
 /**
- * On only when `TEST_WORLD=1`, the deployment is not production, and the database
- * is not the production project. The last check covers a local `.env` pointed at
- * production by mistake.
+ * On only when `TEST_WORLD=1`, on a local server (never a Vercel preview or
+ * production), and when the production database is named and is not the one in
+ * use. It fails closed: without `SUPABASE_PROD_URL` to compare against, it stays off.
  */
 export function testWorldEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   if (env.TEST_WORLD !== '1') return false;
-  if (env.VERCEL_ENV === 'production') return false;
+  if (env.VERCEL_ENV !== undefined && env.VERCEL_ENV !== 'development') return false;
   const prodUrl = env.SUPABASE_PROD_URL?.trim();
-  if (prodUrl && env.SUPABASE_URL?.trim() === prodUrl) return false;
+  const dbUrl = env.SUPABASE_URL?.trim();
+  if (!prodUrl || !dbUrl || dbUrl === prodUrl) return false;
   return true;
 }
 
