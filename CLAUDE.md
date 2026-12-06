@@ -3,48 +3,25 @@
 ## What This Is
 TypeScript backend deployed on Vercel (free tier). Serves as the bridge between the CleanSheets iOS app, Google Sheets API, Enable Banking PSD2 API, and Supabase database.
 
-## Task Board
-`TASKS.md` is the single source of truth for what to work on. Each task has a file in
-`tasks/` defining its branch, scope, and acceptance criteria — **never exceed the scope
-of the assigned task file**.
+## Backlog and notes
+All planned work, for this backend and the app, is in `../BACKLOG.md` (one file, split by
+repo and phase; ids `B-NN` are yours, `A-NN` the app's, `O-NN` the owner's). The
+requirements behind it are the doc "CleanSheets Migration Requirements"
+(https://claude.ai/artifact/3vjj4TXDwxhpsTkGk8mM8n). What was learned building V1, and
+the traps, is in `../DEVELOPMENT-NOTES.md`.
 
-The board MUST be kept up to date as the project grows:
-- Move a task to In Progress when starting it, to Done when its branch is merged.
-- Any newly discovered work gets a task file in `tasks/` and a Backlog entry (with
-  Fibonacci story points) BEFORE implementation starts. No untracked work.
-
-## Cross-Repo Ledger
-Work the **app** needs from this backend (and vice versa) is tracked in
-`../CROSS_REPO_LEDGER.md` — a shared file at the project root, outside both git
-repos, that both agents read and write directly. It is separate from `TASKS.md`
-(this repo's own board) and from `openapi.json` (the API contract).
-
-At the **start of every session, read that file — starting with the "Open items"
-table at the top of it.** That table is the whole cross-repo board in one screen,
-and it exists because the list keeps growing: five entries in, the prose below it
-is long enough that skimming reliably misses one. Scan the table, then read only
-the entries it points you at.
-
-If an `OPEN` entry is directed `→ backend`, **you own it**: file it on this board
-(`TASKS.md` + a `tasks/` file) and mark it `ACCEPTED`, or do it now if small. When
-you finish, set the entry `DONE`, note anything the app side must then do (re-copy
-the contract, apply a migration, re-read a doc), and move it to the Log.
-
-When *you* need something from the app repo, add an entry there before proceeding.
-Filing or changing an entry means **updating its row in that table in the same
-edit**, and taking the next free id noted under it.
-
-**Re-read the table before you call a task done** — your work may have resolved
-someone else's entry, and an entry filed mid-task is the easiest one to leave
-dangling. Full protocol is in the file's header.
-
-The ledger's "Open items" table is the only list of what is open — do not copy it here.
+- Work the item at the top of the current phase whose **Needs** are done; never exceed
+  its scope.
+- New work gets a line in `../BACKLOG.md` (Fibonacci points) before it is built. Keep its
+  Status current.
+- When a change alters the API, rewrite `openapi.json` / `APP_INTEGRATION.md` and say in
+  the item that the app must re-copy `BackendContract/`.
 
 ## Git Workflow
 Same as the app (owner, 2026-11-15):
 - **Every task or bug gets its own branch**, pushed, and merged to `main` through a PR.
   Never merge a task branch locally.
-- **Board and doc edits** (`TASKS.md`, `tasks/`, `*.md`) go straight to `main`.
+- **Doc edits** (`*.md`) go straight to `main`.
 - **Merging to `main` deploys production on Vercel**, so test the branch first (sandbox,
   or production read-only) and say in the PR how it was tested.
 - This repo has no GitHub Actions workflow, so a PR costs no CI minutes.
@@ -93,9 +70,7 @@ backend/
 │   └── enablebanking.ts       — Enable Banking API helper
 ├── supabase/migrations/       — SQL migrations
 ├── test/                      — `npm test`: unit tests for the pure logic, + fixtures/
-├── tasks/                     — task board task files (see TASKS.md)
 ├── openapi.json               — OpenAPI spec, rendered at /api/docs
-├── TASKS.md                   — task board
 ├── tsconfig.json
 └── package.json
 ```
@@ -235,14 +210,14 @@ includes reserved/pending bank transactions (marked `status: "pending"`) so user
 can categorize a purchase instantly, while they still remember it. Accepted
 trade-offs: the saved amount may drift from the finally booked amount, and (rarely)
 a booked transaction reappears under a new id. Reconciliation is deferred to V2 —
-see `tasks/04-transactions.md` for details. Do not change this behavior without a
+see `../DEVELOPMENT-NOTES.md`. Do not change this behavior without a
 new product decision.
 
 **But Danske Bank publishes none** (verified 2026-10-25 against production, app task
 49: `transaction_status=PDNG` returns 200 with zero entries while the reservation is
 visible in Danske's own app). For the only bank in use, the queue fills 1–4 days after
 a purchase. Catching a spend when it happens is Phase 2 work on the phone side
-(`../TESTING-1.0.md` #4), not something this endpoint can fix.
+(parked; see `../DEVELOPMENT-NOTES.md`), not something this endpoint can fix.
 
 **Every bank call is "unattended" today.** `lib/enablebanking.ts` sends no PSU headers
 (`Psu-Ip-Address`, `Psu-User-Agent`), so a bank may count each fetch against PSD2's limit of
@@ -430,7 +405,7 @@ back.
 
 ## Key Files to Read First
 Before making changes, always read:
-- `TASKS.md` and your assigned task file in `tasks/` — scope and acceptance criteria
+- `../BACKLOG.md` — your item's scope and what it needs
 - `lib/auth.ts` + `lib/session.ts` — understand the two-token auth model
 - `lib/supabase.ts` — understand the client setup
 - `lib/sheetlayout.ts` + `lib/sheets.ts` — how the layout is read, and how the sheet is called
