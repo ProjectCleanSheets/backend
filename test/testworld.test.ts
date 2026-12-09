@@ -3,6 +3,8 @@ import { describe, test } from 'node:test';
 import { mockTransactions } from '../lib/mockbank';
 import { isTestProfile, requestNow, testWorldEnabled } from '../lib/testworld';
 import { mockQueue } from '../api/transactions/index';
+import { computeBankStatus } from '../api/auth/bank';
+import { testConsentExpiry } from '../lib/auth';
 
 const DEV = { TEST_WORLD: '1', VERCEL_ENV: 'development', SUPABASE_URL: 'https://dev.supabase.co', SUPABASE_PROD_URL: 'https://prod.supabase.co' };
 
@@ -39,6 +41,23 @@ describe('movable clock', () => {
     const off = { ...DEV, TEST_WORLD: undefined };
     assert.notEqual(requestNow(req('2001-01-01'), off).getUTCFullYear(), 2001);
     assert.notEqual(requestNow(req('not a date'), DEV).getUTCFullYear(), 2001);
+  });
+
+  test('a bare date means noon UTC, so the 1st stays the 1st in Copenhagen', () => {
+    assert.equal(requestNow(req('2027-01-01'), DEV).toISOString(), '2027-01-01T12:00:00.000Z');
+    assert.equal(requestNow(req(' 2027-01-01 '), DEV).toISOString(), '2027-01-01T12:00:00.000Z');
+  });
+
+  test('a full date-time is taken as sent', () => {
+    assert.equal(requestNow(req('2027-01-31T23:30:00Z'), DEV).toISOString(), '2027-01-31T23:30:00.000Z');
+  });
+
+  test('the mock consent runs from the moved clock and expires on it', () => {
+    const signedIn = requestNow(req('2027-03-01'), DEV);
+    const expiry = testConsentExpiry(signedIn);
+    assert.equal(computeBankStatus(expiry, signedIn.getTime()).status, 'healthy');
+    const later = requestNow(req('2027-06-15'), DEV);
+    assert.equal(computeBankStatus(expiry, later.getTime()).status, 'expired');
   });
 });
 

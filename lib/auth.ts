@@ -294,9 +294,11 @@ async function resolveUserId(provider: AuthProvider, subject: string): Promise<s
 /**
  * Signs in a test-world profile, provisioning it on first use as an account that
  * is already set up: a stand-in sheet config and a mock bank consent, so the app
- * lands on the queue. The caller must have checked `testWorldEnabled()`.
+ * lands on the queue. The consent runs from the test clock's `now`, so a profile
+ * signed in on a moved clock starts with a healthy bank, and moving the clock far
+ * enough later shows the expiry. The caller must have checked `testWorldEnabled()`.
  */
-export async function signInTestProfile(profile: TestProfile): Promise<AuthedUser> {
+export async function signInTestProfile(profile: TestProfile, now: Date): Promise<AuthedUser> {
   const userId = await resolveUserId('test', profile);
   const { error } = await getSupabase()
     .from('users')
@@ -304,7 +306,7 @@ export async function signInTestProfile(profile: TestProfile): Promise<AuthedUse
       sheet_id: 'test-world',
       column_mapping: TEST_COLUMN_MAPPING,
       bank_access_token: encryptToken('mock-bank'),
-      bank_token_expiry: new Date(Date.now() + TEST_CONSENT_MS).toISOString(),
+      bank_token_expiry: testConsentExpiry(now),
       updated_at: new Date().toISOString(),
     })
     .eq('id', userId);
@@ -319,6 +321,11 @@ const TEST_COLUMN_MAPPING = {
   Expenses: { category_col: 'F', budget_col: 'G', actual_col: 'H' },
 };
 const TEST_CONSENT_MS = 90 * 86_400_000;
+
+/** When a test profile's mock bank consent runs out: 90 days, like a real one. */
+export function testConsentExpiry(now: Date): string {
+  return new Date(now.getTime() + TEST_CONSENT_MS).toISOString();
+}
 
 // OAuth `state` parameter: HMAC-signed payload binding the consent flow to the
 // user who initiated it (CSRF protection). Key is derived from ENCRYPTION_KEY so
