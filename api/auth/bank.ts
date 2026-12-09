@@ -16,6 +16,7 @@ import {
   mintPendingGrant,
 } from '../../lib/pendinggrants';
 import { getSupabase } from '../../lib/supabase';
+import { requestNow } from '../../lib/testworld';
 import { toWholeSecondISO } from '../../lib/time';
 
 // Deep link the iOS app's ASWebAuthenticationSession listens on.
@@ -344,5 +345,5 @@ async function handleStatus(req: VercelRequest, res: VercelResponse): Promise<vo
 
   // No stored session counts the same as no expiry: the consent is unusable.
   const expiresAt = data?.bank_access_token ? (data.bank_token_expiry as string | null) : null;
-  res.status(200).json(computeBankStatus(expiresAt, Date.now()));
+  res.status(200).json(computeBankStatus(expiresAt, requestNow(req).getTime()));
 }

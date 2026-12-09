@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { signInTestProfile, signInWithIdentityToken } from '../../lib/auth';
 import { sendError, sendFailure } from '../../lib/errors';
 import { issueSession, REFRESH_TOKEN_MAX_LENGTH, rotateSession } from '../../lib/session';
-import { isTestProfile, testWorldEnabled } from '../../lib/testworld';
+import { isTestProfile, requestNow, testWorldEnabled } from '../../lib/testworld';
 
 // Sign-in and session renewal. Provider-agnostic on purpose: the same
 // two endpoints serve Google and Apple logins, because after the exchange the app
@@ -44,7 +44,7 @@ async function exchange(req: VercelRequest, res: VercelResponse): Promise<void> 
     if (!isTestProfile(testProfile)) {
       return sendError(res, 400, 'INVALID_REQUEST', 'Unknown test profile');
     }
-    const testUser = await signInTestProfile(testProfile);
+    const testUser = await signInTestProfile(testProfile, requestNow(req));
     const testTokens = await issueSession(testUser.userId, testUser.provider);
     return void res.status(200).json({ ...testTokens, userId: testUser.userId, provider: testUser.provider });
   }

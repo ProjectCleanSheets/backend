@@ -29,10 +29,18 @@ export function isTestProfile(value: unknown): value is TestProfile {
 
 const TEST_NOW_HEADER = 'x-test-now';
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
- * "Now" for a request. In the test world the app may send `X-Test-Now`
- * (an ISO date or date-time) to move the clock; anywhere else, and for an
- * unparseable value, it is the real time.
+ * "Now" for a request: the one clock for every date the user can see (the mock
+ * bank, months, the bank consent). In the test world the app may send
+ * `X-Test-Now` (an ISO date or date-time) to move it; anywhere else, and for an
+ * unparseable value, it is the real time. A bare date means noon UTC, which is
+ * the same calendar day in every European time zone, so "the 1st" never reads
+ * as the last day of the month before.
+ *
+ * Session tokens, consent handles and other security expiries stay on the real
+ * clock: moving the test clock must never keep a credential alive.
  */
 export function requestNow(
   req: Pick<VercelRequest, 'headers'>,
@@ -40,8 +48,13 @@ export function requestNow(
 ): Date {
   if (!testWorldEnabled(env)) return new Date();
   const raw = req.headers[TEST_NOW_HEADER];
-  const value = Array.isArray(raw) ? raw[0] : raw;
+  const value = (Array.isArray(raw) ? raw[0] : raw)?.trim();
   if (!value) return new Date();
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const parsed = new Date(DATE_ONLY.test(value) ? `${value}T12:00:00Z` : value);
+  if (Number.isNaN(parsed.getTime())) {
+    // Said out loud: otherwise a typo in the debug menu reads as "the clock didn't move".
+    console.warn(`test world: unreadable X-Test-Now "${value}", using the real time`);
+    return new Date();
+  }
+  return parsed;
 }
