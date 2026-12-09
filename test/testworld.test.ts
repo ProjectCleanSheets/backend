@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { mockTransactions } from '../lib/mockbank';
 import { isTestProfile, requestNow, testWorldEnabled } from '../lib/testworld';
-import { mockQueue } from '../api/transactions/index';
+import { assertConsentLive, mockQueue } from '../api/transactions/index';
 import { computeBankStatus } from '../api/auth/bank';
 import { testConsentExpiry } from '../lib/auth';
 
@@ -58,6 +58,16 @@ describe('movable clock', () => {
     assert.equal(computeBankStatus(expiry, signedIn.getTime()).status, 'healthy');
     const later = requestNow(req('2027-06-15'), DEV);
     assert.equal(computeBankStatus(expiry, later.getTime()).status, 'expired');
+  });
+
+  test('past the mock consent the queue refuses, as for a real bank', () => {
+    const expiry = testConsentExpiry(requestNow(req('2027-03-01'), DEV));
+    assert.doesNotThrow(() => assertConsentLive(expiry, requestNow(req('2027-05-29'), DEV).getTime()));
+    assert.throws(
+      () => assertConsentLive(expiry, requestNow(req('2027-06-15'), DEV).getTime()),
+      (err: { status?: number; code?: string }) => err.status === 401 && err.code === 'BANK_TOKEN_EXPIRED',
+    );
+    assert.throws(() => assertConsentLive(null, Date.now()));
   });
 });
 

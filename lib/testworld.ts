@@ -51,5 +51,10 @@ export function requestNow(
   const value = (Array.isArray(raw) ? raw[0] : raw)?.trim();
   if (!value) return new Date();
   const parsed = new Date(DATE_ONLY.test(value) ? `${value}T12:00:00Z` : value);
-  return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  if (Number.isNaN(parsed.getTime())) {
+    // Said out loud: otherwise a typo in the debug menu reads as "the clock didn't move".
+    console.warn(`test world: unreadable X-Test-Now "${value}", using the real time`);
+    return new Date();
+  }
+  return parsed;
 }

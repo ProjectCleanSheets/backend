@@ -368,4 +368,5 @@ sign-in are refused, and test profiles can't start a bank or Google consent.
 - **Clock:** send `X-Test-Now: 2027-01-02` on any request to move "now". A bare date
   means noon UTC (that day everywhere in Europe); a full date-time is taken as sent. The
   mock bank's dates and the bank status follow it, and a test sign-in starts its 90-day
-  mock consent from it. Session tokens and consent handles stay on the real clock.
+  mock consent from it; past its end `GET /api/transactions` answers `401 BANK_TOKEN_EXPIRED`,
+  as for a real bank. Session tokens and consent handles stay on the real clock.

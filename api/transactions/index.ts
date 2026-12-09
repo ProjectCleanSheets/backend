@@ -44,7 +44,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     if (user.provider === 'test') {
       // Test profiles read the mock bank and have no sheet, so nothing is filed yet.
-      return void res.status(200).json(mockQueue(requestNow(req)));
+      // Their mock consent lapses on the test clock, the same way a real one does.
+      const now = requestNow(req);
+      assertConsentLive(await storedConsentExpiry(user.userId), now.getTime());
+      return void res.status(200).json(mockQueue(now));
     }
     res.status(200).json(await fetchUncategorized(user.userId, psuOf(req)));
   } catch (err) {
@@ -116,15 +119,7 @@ async function fetchUncategorized(
       'No bank connection on file — connect your bank first',
     );
   }
-  // Enable Banking sessions cannot be refreshed — expired consent always means
-  // the user must re-run the connect flow.
-  if (!data.bank_token_expiry || new Date(data.bank_token_expiry).getTime() <= Date.now()) {
-    throw new ApiError(
-      401,
-      'BANK_TOKEN_EXPIRED',
-      'Bank consent has expired — reconnect your bank',
-    );
-  }
+  assertConsentLive(data.bank_token_expiry as string | null, Date.now());
   if (!data.sheet_id) {
     throw new ApiError(
       404,
@@ -161,6 +156,28 @@ async function fetchUncategorized(
 }
 
 /** The queue a test profile sees: the mock bank's transactions, mapped as real ones are. */
+/**
+ * Enable Banking sessions cannot be refreshed: an expired consent always means
+ * the user must re-run the connect flow. Exported for tests.
+ */
+export function assertConsentLive(expiry: string | null | undefined, now: number): void {
+  if (!expiry || new Date(expiry).getTime() <= now) {
+    throw new ApiError(401, 'BANK_TOKEN_EXPIRED', 'Bank consent has expired — reconnect your bank');
+  }
+}
+
+async function storedConsentExpiry(userId: string): Promise<string | null> {
+  const { data, error } = await getSupabase()
+    .from('users')
+    .select('bank_token_expiry')
+    .eq('id', userId)
+    .maybeSingle();
+  if (error) {
+    throw new ApiError(500, 'SUPABASE_ERROR', 'Could not load stored bank credentials');
+  }
+  return (data?.bank_token_expiry as string | null) ?? null;
+}
+
 export function mockQueue(now: Date): { transactions: QueueTransaction[]; logTabMissing: boolean } {
   const transactions = mockTransactions(now)
     .map(toQueueTransaction)
