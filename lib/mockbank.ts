@@ -1,15 +1,22 @@
-import type { EnableBankingTransaction } from './enablebanking';
+import type { EnableBankingBalance, EnableBankingTransaction } from './enablebanking';
 
 // The test world's bank. It answers in Enable Banking's own shape, with the cases
 // Danske really produces, so code built against it meets the same data in real use:
 // booked only, a foreign purchase whose purchase date is only in the text, one
 // reference shared by the lines of a split payment, a refund coming in, salary on
-// a fixed day, and a purchase booked in the first days of a month. Dates are worked
-// out from "now", so moving the test clock moves the whole account.
+// a fixed day, a purchase booked in the first days of a month, and booked (ITBD) and
+// available (ITAV) balances whose gap is purchases reserved but not booked yet. Dates
+// are worked out from "now", so moving the test clock moves the whole account: the
+// reserved purchases stay a day or two ahead, while the purchase booked on the 2nd is
+// reserved on the 1st and booked from the 2nd.
 
 const DAY_MS = 86_400_000;
 const WINDOW_DAYS = 30;
 const SALARY_DAY = 25;
+/** The booked balance the day before the 30-day window starts, in øre. */
+const OPENING_BALANCE_ORE = 1_250_000;
+/** A reservation books within this many days, as Danske's do. */
+const RESERVATION_DAYS = 3;
 
 interface Fixture {
   key: string;
@@ -74,10 +81,22 @@ function fixtures(now: Date): Fixture[] {
     { key: 'late-booking', booked: secondOfMonth, amount: '65.00', direction: 'DBIT', name: 'Q8 Aarhus N' },
     { key: 'spotify', booked: daysBefore(now, 12), amount: '109.00', direction: 'DBIT', name: 'Spotify' },
     { key: 'dsb', booked: daysBefore(now, 20), amount: '324.00', direction: 'DBIT', name: 'DSB' },
+    // Bought already, so the bank has reserved the money, but they book later.
+    { key: 'foetex', booked: daysBefore(now, -1), amount: '238.45', direction: 'DBIT', name: 'Føtex Aarhus' },
+    { key: 'circle-k', booked: daysBefore(now, -2), amount: '512.00', direction: 'DBIT', name: 'Circle K Viby' },
   ];
 }
 
-function toTransaction(f: Fixture): EnableBankingTransaction {
+function signedOre(f: Fixture): number {
+  const ore = Math.round(Number(f.amount) * 100);
+  return f.direction === 'CRDT' ? ore : -ore;
+}
+
+function amountString(ore: number): string {
+  return (ore / 100).toFixed(2);
+}
+
+function toTransaction(f: Fixture, balanceAfterOre: number): EnableBankingTransaction {
   const booked = isoDate(f.booked);
   const counterparty = { name: f.name };
   return {
@@ -92,14 +111,48 @@ function toTransaction(f: Fixture): EnableBankingTransaction {
     value_date: booked,
     transaction_date: null,
     remittance_information: f.remittance ?? [f.name],
+    balance_after_transaction: { currency: 'DKK', amount: amountString(balanceAfterOre) },
   };
+}
+
+/** Booked in the 30-day window up to `now`, oldest first, each with the balance after it. */
+function bookedWithBalance(now: Date): { fixture: Fixture; balanceAfterOre: number }[] {
+  const from = now.getTime() - WINDOW_DAYS * DAY_MS;
+  let balance = OPENING_BALANCE_ORE;
+  return fixtures(now)
+    .filter((f) => f.booked.getTime() <= now.getTime() && f.booked.getTime() >= from)
+    .sort((a, b) => a.booked.getTime() - b.booked.getTime())
+    .map((fixture) => {
+      balance += signedOre(fixture);
+      return { fixture, balanceAfterOre: balance };
+    });
 }
 
 /** Every mock transaction booked in the 30 days up to `now`, newest first. */
 export function mockTransactions(now: Date): EnableBankingTransaction[] {
-  const from = now.getTime() - WINDOW_DAYS * DAY_MS;
-  return fixtures(now)
-    .filter((f) => f.booked.getTime() <= now.getTime() && f.booked.getTime() >= from)
-    .sort((a, b) => b.booked.getTime() - a.booked.getTime())
-    .map(toTransaction);
+  return bookedWithBalance(now)
+    .map(({ fixture, balanceAfterOre }) => toTransaction(fixture, balanceAfterOre))
+    .reverse();
+}
+
+/**
+ * The account's balances at `now`, as Danske sends them: booked (ITBD) is the balance
+ * after the newest booked transaction; available (ITAV) also takes off purchases made
+ * but not booked yet (those booking within the next few days).
+ */
+export function mockBalances(now: Date): EnableBankingBalance[] {
+  const booked = bookedWithBalance(now);
+  const bookedOre = booked.length ? booked[booked.length - 1].balanceAfterOre : OPENING_BALANCE_ORE;
+  const until = now.getTime() + RESERVATION_DAYS * DAY_MS;
+  const reservedOre = fixtures(now)
+    .filter((f) => f.direction === 'DBIT' && f.booked.getTime() > now.getTime() && f.booked.getTime() <= until)
+    .reduce((sum, f) => sum + Math.round(Number(f.amount) * 100), 0);
+  const referenceDate = isoDate(now);
+  const balance = (type: string, name: string, ore: number): EnableBankingBalance => ({
+    name,
+    balance_type: type,
+    balance_amount: { currency: 'DKK', amount: amountString(ore) },
+    reference_date: referenceDate,
+  });
+  return [balance('ITAV', 'Available', bookedOre - reservedOre), balance('ITBD', 'Booked', bookedOre)];
 }
