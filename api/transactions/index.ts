@@ -155,7 +155,6 @@ async function fetchUncategorized(
   return { transactions, logTabMissing };
 }
 
-/** The queue a test profile sees: the mock bank's transactions, mapped as real ones are. */
 /**
  * Enable Banking sessions cannot be refreshed: an expired consent always means
  * the user must re-run the connect flow. Exported for tests.
@@ -178,6 +177,7 @@ async function storedConsentExpiry(userId: string): Promise<string | null> {
   return (data?.bank_token_expiry as string | null) ?? null;
 }
 
+/** The queue a test profile sees: the mock bank's transactions, mapped as real ones are. */
 export function mockQueue(now: Date): { transactions: QueueTransaction[]; logTabMissing: boolean } {
   const transactions = mockTransactions(now)
     .map(toQueueTransaction)

@@ -3,31 +3,81 @@ import type { EnableBankingBalance, EnableBankingTransaction } from './enableban
 // The test world's bank. It answers in Enable Banking's own shape, with the cases
 // Danske really produces, so code built against it meets the same data in real use:
 // booked only, a foreign purchase whose purchase date is only in the text, one
-// reference shared by the lines of a split payment, a refund coming in, salary on
-// a fixed day, a purchase booked in the first days of a month, and booked (ITBD) and
-// available (ITAV) balances whose gap is purchases reserved but not booked yet. Dates
-// are worked out from "now", so moving the test clock moves the whole account: the
-// reserved purchases stay a day or two ahead, while the purchase booked on the 2nd is
-// reserved on the 1st and booked from the 2nd.
+// reference shared by the lines of a split payment, two identical purchases on one
+// day, a refund coming in, salary on a fixed day, purchases booked days after they
+// were made (one across a month boundary), and booked (ITBD) and available (ITAV)
+// balances whose gap is the money reserved for those purchases.
+//
+// The account is the same set of transactions every calendar month, on fixed days,
+// from a fixed start. So a booked row never changes, its balance after included, and
+// moving the test clock walks through the account: a reserved purchase books on its
+// day, and salary raises the balance on the 25th.
 
 const DAY_MS = 86_400_000;
 const WINDOW_DAYS = 30;
-const SALARY_DAY = 25;
-/** The booked balance the day before the 30-day window starts, in øre. */
+/** The account opens on 1 January of this year with this booked balance, in øre. */
+const START_YEAR = 2025;
 const OPENING_BALANCE_ORE = 1_250_000;
-/** A reservation books within this many days, as Danske's do. */
-const RESERVATION_DAYS = 3;
 
-interface Fixture {
+interface MonthlyFixture {
   key: string;
-  booked: Date;
+  /** Day of the month it books on; 28 at most so every month has it. */
+  day: number;
+  /** Days before booking it was bought. The bank reserves the money from then. */
+  boughtDaysEarlier?: number;
   amount: string;
   direction: 'DBIT' | 'CRDT';
   name: string;
-  remittance?: string[];
+  remittance?: (bought: Date) => string[];
   /** Shared by the lines of one split payment, as Danske does. */
   reference?: string;
 }
+
+interface Booking {
+  key: string;
+  booked: Date;
+  bought: Date;
+  amount: string;
+  direction: 'DBIT' | 'CRDT';
+  name: string;
+  remittance: string[];
+  reference?: string;
+}
+
+// In booking order within a day, which fixes each row's balance after it.
+const MONTH: MonthlyFixture[] = [
+  // Bought at the end of last month, booked on the 2nd.
+  { key: 'late-booking', day: 2, boughtDaysEarlier: 2, amount: '65.00', direction: 'DBIT', name: 'Q8 Aarhus N' },
+  { key: 'spotify', day: 3, amount: '109.00', direction: 'DBIT', name: 'Spotify' },
+  { key: 'dsb', day: 5, amount: '324.00', direction: 'DBIT', name: 'DSB' },
+  { key: 'rent', day: 9, amount: '6500.00', direction: 'DBIT', name: 'Boligforeningen', reference: 'rent', remittance: () => ['Husleje'] },
+  { key: 'rent-el', day: 9, amount: '450.00', direction: 'DBIT', name: 'Boligforeningen', reference: 'rent', remittance: () => ['El'] },
+  { key: 'rent-tv', day: 9, amount: '299.00', direction: 'DBIT', name: 'Boligforeningen', reference: 'rent', remittance: () => ['TV'] },
+  { key: 'refund', day: 10, amount: '249.00', direction: 'CRDT', name: 'Salling Group' },
+  // Two identical purchases on one day. They carry different references until the
+  // real Danske check says otherwise.
+  { key: 'rema-1', day: 12, amount: '89.95', direction: 'DBIT', name: 'Rema 1000 Skejby' },
+  { key: 'rema-2', day: 12, amount: '89.95', direction: 'DBIT', name: 'Rema 1000 Skejby' },
+  {
+    key: 'zalando',
+    day: 13,
+    boughtDaysEarlier: 1,
+    amount: '412.80',
+    direction: 'DBIT',
+    name: 'Zalando SE',
+    remittance: (bought) => [
+      'Zalando SE',
+      'Amount                   EUR 55.20',
+      'Merchant country:        Germany',
+      `Purchase Date            ${danishDate(bought)}`,
+    ],
+  },
+  { key: 'netto', day: 16, boughtDaysEarlier: 2, amount: '142.50', direction: 'DBIT', name: 'Netto Aarhus C' },
+  { key: 'foetex', day: 20, boughtDaysEarlier: 2, amount: '238.45', direction: 'DBIT', name: 'Føtex Aarhus' },
+  { key: 'salary', day: 25, amount: '28500.00', direction: 'CRDT', name: 'Arbejdsgiver ApS' },
+  { key: 'savings', day: 26, amount: '19500.00', direction: 'DBIT', name: 'Overførsel til opsparing' },
+  { key: 'circle-k', day: 28, boughtDaysEarlier: 3, amount: '512.00', direction: 'DBIT', name: 'Circle K Viby' },
+];
 
 function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -38,115 +88,91 @@ function danishDate(date: Date): string {
   return `${d}.${m}.${y}`;
 }
 
-function daysBefore(now: Date, days: number): Date {
-  return new Date(now.getTime() - days * DAY_MS);
-}
-
-/** The most recent salary day on or before `now`. */
-function lastSalaryDay(now: Date): Date {
-  const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), SALARY_DAY));
-  if (thisMonth.getTime() <= now.getTime()) return thisMonth;
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, SALARY_DAY));
-}
-
-function fixtures(now: Date): Fixture[] {
-  const foreignPurchase = daysBefore(now, 3);
-  const secondOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 2));
-  const rentDay = daysBefore(now, 6);
-  return [
-    { key: 'netto', booked: daysBefore(now, 1), amount: '142.50', direction: 'DBIT', name: 'Netto Aarhus C' },
-    {
-      key: 'zalando',
-      booked: daysBefore(now, 2),
-      amount: '412.80',
-      direction: 'DBIT',
-      name: 'Zalando SE',
-      remittance: [
-        'Zalando SE',
-        'Amount                   EUR 55.20',
-        'Merchant country:        Germany',
-        `Purchase Date            ${danishDate(foreignPurchase)}`,
-      ],
-    },
-    // Two identical purchases on one day. They carry different references until
-    // the real Danske check (backlog B-01) says otherwise.
-    { key: 'rema-1', booked: daysBefore(now, 3), amount: '89.95', direction: 'DBIT', name: 'Rema 1000 Skejby' },
-    { key: 'rema-2', booked: daysBefore(now, 3), amount: '89.95', direction: 'DBIT', name: 'Rema 1000 Skejby' },
-    { key: 'refund', booked: daysBefore(now, 5), amount: '249.00', direction: 'CRDT', name: 'Salling Group' },
-    { key: 'rent', booked: rentDay, amount: '6500.00', direction: 'DBIT', name: 'Boligforeningen', reference: 'rent', remittance: ['Husleje'] },
-    { key: 'rent-el', booked: rentDay, amount: '450.00', direction: 'DBIT', name: 'Boligforeningen', reference: 'rent', remittance: ['El'] },
-    { key: 'rent-tv', booked: rentDay, amount: '299.00', direction: 'DBIT', name: 'Boligforeningen', reference: 'rent', remittance: ['TV'] },
-    { key: 'salary', booked: lastSalaryDay(now), amount: '28500.00', direction: 'CRDT', name: 'Arbejdsgiver ApS' },
-    // Bought at the end of last month, booked on the 2nd.
-    { key: 'late-booking', booked: secondOfMonth, amount: '65.00', direction: 'DBIT', name: 'Q8 Aarhus N' },
-    { key: 'spotify', booked: daysBefore(now, 12), amount: '109.00', direction: 'DBIT', name: 'Spotify' },
-    { key: 'dsb', booked: daysBefore(now, 20), amount: '324.00', direction: 'DBIT', name: 'DSB' },
-    // Bought already, so the bank has reserved the money, but they book later.
-    { key: 'foetex', booked: daysBefore(now, -1), amount: '238.45', direction: 'DBIT', name: 'Føtex Aarhus' },
-    { key: 'circle-k', booked: daysBefore(now, -2), amount: '512.00', direction: 'DBIT', name: 'Circle K Viby' },
-  ];
-}
-
-function signedOre(f: Fixture): number {
-  const ore = Math.round(Number(f.amount) * 100);
-  return f.direction === 'CRDT' ? ore : -ore;
+function signedOre(b: Booking): number {
+  const ore = Math.round(Number(b.amount) * 100);
+  return b.direction === 'CRDT' ? ore : -ore;
 }
 
 function amountString(ore: number): string {
   return (ore / 100).toFixed(2);
 }
 
-function toTransaction(f: Fixture, balanceAfterOre: number): EnableBankingTransaction {
-  const booked = isoDate(f.booked);
-  const counterparty = { name: f.name };
+/** Every booking from the account's start through the month after `now`, oldest first. */
+function bookings(now: Date): Booking[] {
+  const result: Booking[] = [];
+  const lastMonth = now.getUTCFullYear() * 12 + now.getUTCMonth() + 1;
+  for (let m = START_YEAR * 12; m <= lastMonth; m++) {
+    const year = Math.floor(m / 12);
+    const month = m % 12;
+    for (const f of MONTH) {
+      const booked = new Date(Date.UTC(year, month, f.day));
+      const bought = new Date(booked.getTime() - (f.boughtDaysEarlier ?? 0) * DAY_MS);
+      result.push({
+        key: f.key,
+        booked,
+        bought,
+        amount: f.amount,
+        direction: f.direction,
+        name: f.name,
+        remittance: f.remittance?.(bought) ?? [f.name],
+        reference: f.reference,
+      });
+    }
+  }
+  return result;
+}
+
+/** Booked by `now`, oldest first, each with the balance after it. */
+function bookedWithBalance(now: Date): { booking: Booking; balanceAfterOre: number }[] {
+  let balance = OPENING_BALANCE_ORE;
+  return bookings(now)
+    .filter((b) => b.booked.getTime() <= now.getTime())
+    .map((booking) => {
+      balance += signedOre(booking);
+      return { booking, balanceAfterOre: balance };
+    });
+}
+
+function toTransaction(b: Booking, balanceAfterOre: number): EnableBankingTransaction {
+  const booked = isoDate(b.booked);
+  const counterparty = { name: b.name };
   return {
-    entry_reference: `mock-${f.reference ?? f.key}-${booked}`,
+    entry_reference: `mock-${b.reference ?? b.key}-${booked}`,
     transaction_id: null,
-    transaction_amount: { currency: 'DKK', amount: f.amount },
-    creditor: f.direction === 'DBIT' ? counterparty : null,
-    debtor: f.direction === 'CRDT' ? counterparty : null,
-    credit_debit_indicator: f.direction,
+    transaction_amount: { currency: 'DKK', amount: b.amount },
+    creditor: b.direction === 'DBIT' ? counterparty : null,
+    debtor: b.direction === 'CRDT' ? counterparty : null,
+    credit_debit_indicator: b.direction,
     status: 'BOOK',
     booking_date: booked,
     value_date: booked,
     transaction_date: null,
-    remittance_information: f.remittance ?? [f.name],
+    remittance_information: b.remittance,
     balance_after_transaction: { currency: 'DKK', amount: amountString(balanceAfterOre) },
   };
 }
 
-/** Booked in the 30-day window up to `now`, oldest first, each with the balance after it. */
-function bookedWithBalance(now: Date): { fixture: Fixture; balanceAfterOre: number }[] {
-  const from = now.getTime() - WINDOW_DAYS * DAY_MS;
-  let balance = OPENING_BALANCE_ORE;
-  return fixtures(now)
-    .filter((f) => f.booked.getTime() <= now.getTime() && f.booked.getTime() >= from)
-    .sort((a, b) => a.booked.getTime() - b.booked.getTime())
-    .map((fixture) => {
-      balance += signedOre(fixture);
-      return { fixture, balanceAfterOre: balance };
-    });
-}
-
 /** Every mock transaction booked in the 30 days up to `now`, newest first. */
 export function mockTransactions(now: Date): EnableBankingTransaction[] {
+  const from = now.getTime() - WINDOW_DAYS * DAY_MS;
   return bookedWithBalance(now)
-    .map(({ fixture, balanceAfterOre }) => toTransaction(fixture, balanceAfterOre))
+    .filter(({ booking }) => booking.booked.getTime() >= from)
+    .map(({ booking, balanceAfterOre }) => toTransaction(booking, balanceAfterOre))
     .reverse();
 }
 
 /**
  * The account's balances at `now`, as Danske sends them: booked (ITBD) is the balance
  * after the newest booked transaction; available (ITAV) also takes off purchases made
- * but not booked yet (those booking within the next few days).
+ * but not booked yet. Only money going out is reserved; money coming in is simply
+ * booked when it arrives.
  */
 export function mockBalances(now: Date): EnableBankingBalance[] {
   const booked = bookedWithBalance(now);
   const bookedOre = booked.length ? booked[booked.length - 1].balanceAfterOre : OPENING_BALANCE_ORE;
-  const until = now.getTime() + RESERVATION_DAYS * DAY_MS;
-  const reservedOre = fixtures(now)
-    .filter((f) => f.direction === 'DBIT' && f.booked.getTime() > now.getTime() && f.booked.getTime() <= until)
-    .reduce((sum, f) => sum + Math.round(Number(f.amount) * 100), 0);
+  const reservedOre = bookings(now)
+    .filter((b) => b.direction === 'DBIT' && b.bought.getTime() <= now.getTime() && b.booked.getTime() > now.getTime())
+    .reduce((sum, b) => sum - signedOre(b), 0);
   const referenceDate = isoDate(now);
   const balance = (type: string, name: string, ore: number): EnableBankingBalance => ({
     name,
