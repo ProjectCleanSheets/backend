@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { signInTestProfile, signInWithIdentityToken } from '../../lib/auth';
+import { resetTestProfile, signInTestProfile, signInWithIdentityToken } from '../../lib/auth';
 import { sendError, sendFailure } from '../../lib/errors';
 import { issueSession, REFRESH_TOKEN_MAX_LENGTH, rotateSession } from '../../lib/session';
 import { isTestProfile, requestNow, testWorldEnabled } from '../../lib/testworld';
@@ -38,11 +38,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
  */
 async function exchange(req: VercelRequest, res: VercelResponse): Promise<void> {
   // Test world only: `{ "testProfile": "owner-test" }` signs in a test profile
-  // with no identity token. Anywhere else the field is ignored.
-  const testProfile = (req.body as { testProfile?: unknown } | undefined)?.testProfile;
+  // with no identity token, and `"reset": true` wipes it first. Anywhere else the
+  // fields are ignored.
+  const body = req.body as { testProfile?: unknown; reset?: unknown } | undefined;
+  const testProfile = body?.testProfile;
   if (testProfile !== undefined && testWorldEnabled()) {
     if (!isTestProfile(testProfile)) {
       return sendError(res, 400, 'INVALID_REQUEST', 'Unknown test profile');
+    }
+    if (body?.reset !== undefined && typeof body.reset !== 'boolean') {
+      return sendError(res, 400, 'INVALID_REQUEST', 'reset must be true or false');
+    }
+    if (body?.reset && !(await resetTestProfile(testProfile))) {
+      return sendError(res, 500, 'SUPABASE_ERROR', 'Could not reset the test profile, please try again');
     }
     const testUser = await signInTestProfile(testProfile, requestNow(req));
     const testTokens = await issueSession(testUser.userId, testUser.provider);

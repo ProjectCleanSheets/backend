@@ -1,5 +1,6 @@
 import { createHmac, createPublicKey, createVerify, hkdfSync, timingSafeEqual } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { deleteStoredData } from './accountdata';
 import { sendError } from './errors';
 import { OAuth2Client } from 'google-auth-library';
 import { encryptToken, loadEncryptionKey } from './crypto';
@@ -314,6 +315,26 @@ export async function signInTestProfile(profile: TestProfile, now: Date): Promis
     throw new Error(`test profile setup failed: ${error.message}`);
   }
   return { userId, provider: 'test' };
+}
+
+/**
+ * Wipes everything stored for a test profile, so its next sign-in starts it afresh
+ * (a new internal id included). Looks the profile up by its test identity only, so
+ * no real account can be reached. False when a delete failed. The caller must have
+ * checked `testWorldEnabled()`.
+ */
+export async function resetTestProfile(profile: TestProfile): Promise<boolean> {
+  const { data, error } = await getSupabase()
+    .from('users')
+    .select('id')
+    .eq('auth_provider', 'test')
+    .eq('provider_subject', profile)
+    .maybeSingle();
+  if (error) {
+    console.error('auth/session: test profile lookup failed:', error.message);
+    return false;
+  }
+  return data ? deleteStoredData(data.id as string, 'auth/session') : true;
 }
 
 // Read by the app only to decide that setup is finished; no sheet sits behind it.

@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireUser } from '../../lib/auth';
 import { decryptToken } from '../../lib/crypto';
 import { deleteSession } from '../../lib/enablebanking';
+import { deleteStoredData } from '../../lib/accountdata';
 import { sendError, sendFailure } from '../../lib/errors';
 import { getSupabase } from '../../lib/supabase';
 
@@ -49,17 +50,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       await revokeBank(existing.bank_access_token as string | null);
     }
 
-    // Remove everything we store for this user. Every delete filters by the
-    // verified internal user id — never anything from the request — so only the
-    // caller's own rows are affected. Pending grants and sessions first, then the
-    // users row. Dropping the sessions revokes every device's refresh
-    // token; the caller's own access token still verifies until it expires (≤ 1 h)
-    // but has nothing left to reach.
-    const swept =
-      (await deleteOwned('bank_pending_sessions', 'initiator_user_id', user.userId)) &&
-      (await deleteOwned('google_pending_grants', 'initiator_user_id', user.userId)) &&
-      (await deleteOwned('user_sessions', 'user_id', user.userId)) &&
-      (await deleteOwned('users', 'id', user.userId));
+    // Every delete filters by the verified internal user id, never anything from
+    // the request. Dropping the sessions revokes every device's refresh token; the
+    // caller's own access token still verifies until it expires (≤ 1 h) but has
+    // nothing left to reach.
+    const swept = await deleteStoredData(user.userId, 'user/account');
     if (!swept) {
       return sendError(res, 500, 'SUPABASE_ERROR', 'Could not delete account');
     }
@@ -68,16 +63,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   } catch (err) {
     sendFailure(res, err, 'user/account', 'Could not delete account');
   }
-}
-
-/** Deletes the caller's rows from one table; logs and reports failure (never throws). */
-async function deleteOwned(table: string, column: string, userId: string): Promise<boolean> {
-  const { error } = await getSupabase().from(table).delete().eq(column, userId);
-  if (error) {
-    console.error(`user/account: deleting from ${table} failed:`, error.message);
-    return false;
-  }
-  return true;
 }
 
 /**
