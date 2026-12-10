@@ -4,6 +4,7 @@ import { mockTransactions } from '../lib/mockbank';
 import { isTestProfile, requestNow, testWorldEnabled } from '../lib/testworld';
 import { assertConsentLive, mockQueue } from '../api/transactions/index';
 import { computeBankStatus } from '../api/auth/bank';
+import { readTestSignIn } from '../api/auth/session';
 import { testConsentExpiry } from '../lib/auth';
 
 const DEV = { TEST_WORLD: '1', VERCEL_ENV: 'development', SUPABASE_URL: 'https://dev.supabase.co', SUPABASE_PROD_URL: 'https://prod.supabase.co' };
@@ -112,5 +113,27 @@ describe('mock bank', () => {
     const queue = mockQueue(now);
     assert.equal(queue.transactions.length, txs.length);
     assert.equal(queue.logTabMissing, false);
+  });
+});
+
+describe('test profile sign-in body', () => {
+  test('outside the test world the body is ignored, a reset included', () => {
+    assert.equal(readTestSignIn({ testProfile: 'owner-test', reset: true }, false), null);
+  });
+
+  test('without a test profile the body is ignored', () => {
+    assert.equal(readTestSignIn({ reset: true }, true), null);
+    assert.equal(readTestSignIn(undefined, true), null);
+  });
+
+  test('a reset is asked for only with true', () => {
+    assert.deepEqual(readTestSignIn({ testProfile: 'owner-test', reset: true }, true), { profile: 'owner-test', reset: true });
+    assert.deepEqual(readTestSignIn({ testProfile: 'friend-test', reset: false }, true), { profile: 'friend-test', reset: false });
+    assert.deepEqual(readTestSignIn({ testProfile: 'owner-test' }, true), { profile: 'owner-test', reset: false });
+  });
+
+  test('an unknown profile or a reset that is not true/false is refused', () => {
+    assert.equal(readTestSignIn({ testProfile: 'someone', reset: true }, true), 'invalid-profile');
+    assert.equal(readTestSignIn({ testProfile: 'owner-test', reset: 'yes' }, true), 'invalid-reset');
   });
 });
