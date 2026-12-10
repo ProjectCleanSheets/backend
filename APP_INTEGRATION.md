@@ -364,8 +364,8 @@ sign-in are refused, and test profiles can't start a bank or Google consent.
   `POST /api/auth/google` reports `hasSheetsAccess`/`hasConfig` true, the bank status is
   healthy, and `GET /api/user/config` returns a column mapping. `provider` is `"test"`.
 - **Reset:** the same request with `"reset": true` first wipes everything stored for the
-  profile, so it starts afresh with a new `userId`; its other sessions end (their refresh
-  answers `401 SESSION_EXPIRED`).
+  profile, so it starts afresh with a new `userId`. Its other sessions can't renew (refresh
+  answers `401 SESSION_EXPIRED`); an access token already issued works until it expires (≤ 1 h).
 - **Transactions:** `GET /api/transactions` answers from the mock bank, in the real
   shape. Sheet endpoints answer `404 SHEET_NOT_FOUND`: a test profile has no sheet.
 - **Clock:** send `X-Test-Now: 2027-01-02` on any request to move "now". A bare date
