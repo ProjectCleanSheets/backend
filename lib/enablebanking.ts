@@ -261,6 +261,16 @@ export interface EnableBankingTransaction {
   transaction_date?: string | null;
   value_date?: string | null;
   remittance_information?: (string | null)[] | null;
+  /** The account balance once this row is booked, as Danske sends it. */
+  balance_after_transaction?: { currency?: string | null; amount?: string | null } | null;
+}
+
+/** One account balance. Danske sends ITBD (booked) and ITAV (available). */
+export interface EnableBankingBalance {
+  name?: string | null;
+  balance_amount?: { currency?: string | null; amount?: string | null } | null;
+  balance_type?: string | null; // "ITBD" | "ITAV" | ...
+  reference_date?: string | null;
 }
 
 // Guards against a runaway continuation_key loop; a personal account's
