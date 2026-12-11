@@ -54,7 +54,8 @@
         "type": "object",
         "description": "Test world only; see POST /api/auth/session.",
         "properties": {
-          "testProfile": { "type": "string", "enum": ["owner-test", "friend-test"] }
+          "testProfile": { "type": "string", "enum": ["owner-test", "friend-test"] },
+          "reset": { "type": "boolean", "description": "Wipe everything stored for the profile first, so it signs in afresh with a new userId. Its other refresh tokens stop working." }
         }
       },
       "SessionTokens": {
@@ -867,7 +868,7 @@
       "post": {
         "tags": ["auth"],
         "summary": "Sign in — exchange a provider identity token for a backend session",
-        "description": "The one place a provider identity token is accepted. Send `Authorization: Bearer <identity_token>` (a Google ID token or an Apple identity token); it is verified once — signature, issuer, audience, expiry — the internal user row is provisioned on first sign-in, and a session token pair is returned. Every other endpoint then takes the returned `accessToken` as Bearer.\n\nThis exists because an Apple identity token expires in ~10 minutes and cannot be refreshed on-device: re-verifying it per request would log Sign-in-with-Apple users out constantly.\n\n**Test world only** (a local backend with `TEST_WORLD=1`, never a preview or production): the JSON body `{ \"testProfile\": \"owner-test\" }` (or `friend-test`) signs in that test profile with no identity token. It is provisioned as already set up, its transactions come from the mock bank, and it has no Google Sheet. Any request, this one included, may send `X-Test-Now` (an ISO date, meaning noon UTC that day, or a full date-time) to move the clock: the mock bank, the bank status and the mock consent (90 days from sign-in) follow it, and past the consent's end `GET /api/transactions` answers `401 BANK_TOKEN_EXPIRED` as for a real bank. Outside the test world the body is ignored.",
+        "description": "The one place a provider identity token is accepted. Send `Authorization: Bearer <identity_token>` (a Google ID token or an Apple identity token); it is verified once — signature, issuer, audience, expiry — the internal user row is provisioned on first sign-in, and a session token pair is returned. Every other endpoint then takes the returned `accessToken` as Bearer.\n\nThis exists because an Apple identity token expires in ~10 minutes and cannot be refreshed on-device: re-verifying it per request would log Sign-in-with-Apple users out constantly.\n\n**Test world only** (a local backend with `TEST_WORLD=1`, never a preview or production): the JSON body `{ \"testProfile\": \"owner-test\" }` (or `friend-test`) signs in that test profile with no identity token; adding `\"reset\": true` first wipes everything stored for it, so it starts afresh with a new `userId`; its other refresh tokens stop working (an access token already issued still works until it expires, at most 1 hour). It is provisioned as already set up, its transactions come from the mock bank, and it has no Google Sheet. Any request, this one included, may send `X-Test-Now` (an ISO date, meaning noon UTC that day, or a full date-time) to move the clock: the mock bank, the bank status and the mock consent (90 days from sign-in) follow it, and past the consent's end `GET /api/transactions` answers `401 BANK_TOKEN_EXPIRED` as for a real bank. Outside the test world the body is ignored.",
         "security": [{ "identityToken": [] }],
         "requestBody": {
           "required": false,

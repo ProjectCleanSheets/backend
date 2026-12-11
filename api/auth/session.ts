@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { signInTestProfile, signInWithIdentityToken } from '../../lib/auth';
+import { resetTestProfile, signInTestProfile, signInWithIdentityToken } from '../../lib/auth';
 import { sendError, sendFailure } from '../../lib/errors';
 import { issueSession, REFRESH_TOKEN_MAX_LENGTH, rotateSession } from '../../lib/session';
-import { isTestProfile, requestNow, testWorldEnabled } from '../../lib/testworld';
+import { isTestProfile, requestNow, type TestProfile, testWorldEnabled } from '../../lib/testworld';
 
 // Sign-in and session renewal. Provider-agnostic on purpose: the same
 // two endpoints serve Google and Apple logins, because after the exchange the app
@@ -32,17 +32,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 }
 
 /**
+ * Test world only: `{ "testProfile": "owner-test" }` signs in a test profile with no
+ * identity token, and `"reset": true` wipes it first. Outside the test world, or
+ * without `testProfile`, the body is ignored (null).
+ */
+export function readTestSignIn(
+  body: unknown,
+  testWorldOn: boolean,
+): { profile: TestProfile; reset: boolean } | 'invalid-profile' | 'invalid-reset' | null {
+  const fields = body as { testProfile?: unknown; reset?: unknown } | undefined;
+  if (!testWorldOn || fields?.testProfile === undefined) return null;
+  if (!isTestProfile(fields.testProfile)) return 'invalid-profile';
+  if (fields.reset !== undefined && typeof fields.reset !== 'boolean') return 'invalid-reset';
+  return { profile: fields.testProfile, reset: fields.reset === true };
+}
+
+/**
  * POST /api/auth/session — the exchange. `Authorization: Bearer <identity_token>`
  * (Google ID token or Apple identity token) is verified once here and traded for
  * a session token pair; the user row is provisioned on first sign-in.
  */
 async function exchange(req: VercelRequest, res: VercelResponse): Promise<void> {
-  // Test world only: `{ "testProfile": "owner-test" }` signs in a test profile
-  // with no identity token. Anywhere else the field is ignored.
-  const testProfile = (req.body as { testProfile?: unknown } | undefined)?.testProfile;
-  if (testProfile !== undefined && testWorldEnabled()) {
-    if (!isTestProfile(testProfile)) {
-      return sendError(res, 400, 'INVALID_REQUEST', 'Unknown test profile');
+  const testSignIn = readTestSignIn(req.body, testWorldEnabled());
+  if (testSignIn === 'invalid-profile') {
+    return sendError(res, 400, 'INVALID_REQUEST', 'Unknown test profile');
+  }
+  if (testSignIn === 'invalid-reset') {
+    return sendError(res, 400, 'INVALID_REQUEST', 'reset must be true or false');
+  }
+  if (testSignIn) {
+    const testProfile = testSignIn.profile;
+    if (testSignIn.reset && !(await resetTestProfile(testProfile))) {
+      return sendError(res, 500, 'SUPABASE_ERROR', 'Could not reset the test profile, please try again');
     }
     const testUser = await signInTestProfile(testProfile, requestNow(req));
     const testTokens = await issueSession(testUser.userId, testUser.provider);
