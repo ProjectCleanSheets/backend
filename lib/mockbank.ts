@@ -47,7 +47,23 @@ interface Booking {
 // In booking order within a day, which fixes each row's balance after it.
 const MONTH: MonthlyFixture[] = [
   // Bought at the end of last month, booked on the 2nd.
-  { key: 'late-booking', day: 2, boughtDaysEarlier: 2, amount: '65.00', direction: 'DBIT', name: 'Q8 Aarhus N' },
+  // A foreign card purchase at the month's end, booked on the 2nd: the late booking
+  // whose real day is only in the text, and the case that tests which month a
+  // filing belongs to.
+  {
+    key: 'late-booking',
+    day: 2,
+    boughtDaysEarlier: 2,
+    amount: '65.00',
+    direction: 'DBIT',
+    name: 'Shell Flensburg',
+    remittance: (bought) => [
+      'Shell Flensburg',
+      'Amount                   EUR 8.72',
+      'Merchant country:        Germany',
+      `Purchase Date            ${danishDate(bought)}`,
+    ],
+  },
   { key: 'spotify', day: 3, amount: '109.00', direction: 'DBIT', name: 'Spotify' },
   { key: 'dsb', day: 5, amount: '324.00', direction: 'DBIT', name: 'DSB' },
   { key: 'rent', day: 9, amount: '6500.00', direction: 'DBIT', name: 'Boligforeningen', reference: 'rent', remittance: () => ['Husleje'] },

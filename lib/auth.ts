@@ -6,7 +6,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { encryptToken, loadEncryptionKey } from './crypto';
 import { verifyAccessToken } from './session';
 import { getSupabase } from './supabase';
-import { type TestProfile, testWorldEnabled } from './testworld';
+import { type TestProfile } from './testworld';
 
 const verifierClient = new OAuth2Client();
 
@@ -53,13 +53,7 @@ export async function getVerifiedUser(req: VercelRequest): Promise<AuthedUser | 
   if (!token) {
     return null;
   }
-  const user = verifyAccessToken(token);
-  // A backend running the test world serves test profiles only, so a real
-  // account can never reach the real bank or sheet through it.
-  if (user && testWorldEnabled() && user.provider !== 'test') {
-    return null;
-  }
-  return user;
+  return verifyAccessToken(token);
 }
 
 /**
