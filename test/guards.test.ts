@@ -3,7 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getVerifiedUser } from '../lib/auth';
-import { mintAccessToken, providerAllowed, verifyAccessToken } from '../lib/session';
+import { mintAccessToken, providerAllowed, rotateSession, verifyAccessToken } from '../lib/session';
+import { getGoogleAuthForUser } from '../lib/sheets';
 import googleHandler from '../api/auth/google';
 
 // The guards that keep the test world and the real world apart: a token from one
@@ -14,6 +15,30 @@ const TEST_WORLD = { TEST_WORLD: '1', VERCEL_ENV: 'development', SUPABASE_URL: '
 const REAL_WORLD = { VERCEL_ENV: 'production', SUPABASE_URL: 'https://prod.supabase.co', SUPABASE_PROD_URL: 'https://prod.supabase.co' };
 
 const saved = { ...process.env };
+const realFetch = globalThis.fetch;
+
+/**
+ * Stands in for Supabase's REST API: a stored session that belongs to a user of
+ * `provider`, and a record of every request, so a test can show a refusal came
+ * before anything was called.
+ */
+function fakeSupabase(provider: string) {
+  const calls: string[] = [];
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    calls.push(`${init?.method ?? 'GET'} ${url}`);
+    const json = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+    if ((init?.method ?? 'GET') === 'GET' && url.includes('/user_sessions')) {
+      return json({ user_id: 'u-1', expires_at: new Date(Date.now() + 86_400_000).toISOString() });
+    }
+    if ((init?.method ?? 'GET') === 'GET' && url.includes('/users')) {
+      return json({ auth_provider: provider, google_refresh_token: null });
+    }
+    return new Response(null, { status: 201 });
+  }) as typeof fetch;
+  return calls;
+}
 function useWorld(world: Record<string, string>) {
   for (const key of ['TEST_WORLD', 'VERCEL_ENV', 'SUPABASE_URL', 'SUPABASE_PROD_URL']) delete process.env[key];
   Object.assign(process.env, world);
@@ -23,6 +48,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   process.env = { ...saved };
+  globalThis.fetch = realFetch;
 });
 
 function request(token: string, query: Record<string, string> = {}, method = 'GET'): VercelRequest {
@@ -30,10 +56,10 @@ function request(token: string, query: Record<string, string> = {}, method = 'GE
 }
 
 function response() {
-  const answer: { status?: number; body?: { code: string } } = {};
+  const answer: { status?: number; body?: { code: string; message?: string } } = {};
   const res = {
     status(code: number) { answer.status = code; return res; },
-    json(body: { code: string }) { answer.body = body; return res; },
+    json(body: { code: string; message?: string }) { answer.body = body; return res; },
     setHeader() { return res; },
   };
   return { res: res as unknown as VercelResponse, answer };
@@ -65,30 +91,57 @@ describe('two worlds: tokens', () => {
 });
 
 describe('two worlds: renewing a session', () => {
-  test('follows the same rule as using one', () => {
-    assert.equal(providerAllowed('test', TEST_WORLD), true);
-    assert.equal(providerAllowed('google', TEST_WORLD), false);
-    assert.equal(providerAllowed('apple', TEST_WORLD), false);
-    assert.equal(providerAllowed('test', REAL_WORLD), false);
-    assert.equal(providerAllowed('google', REAL_WORLD), true);
-    assert.equal(providerAllowed('apple', REAL_WORLD), true);
+  test('a test profile session is not renewed outside the test world', async () => {
+    useWorld({ ...REAL_WORLD, SUPABASE_URL: 'https://fake.supabase.co' });
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'fake';
+    fakeSupabase('test');
+    assert.equal(await rotateSession('refresh'), null);
+  });
+
+  test('a real account session is not renewed by a backend running the test world', async () => {
+    useWorld({ ...TEST_WORLD, SUPABASE_URL: 'https://fake.supabase.co' });
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'fake';
+    fakeSupabase('google');
+    assert.equal(await rotateSession('refresh'), null);
+  });
+
+  test('a test profile session is renewed in the test world', async () => {
+    useWorld({ ...TEST_WORLD, SUPABASE_URL: 'https://fake.supabase.co' });
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'fake';
+    fakeSupabase('test');
+    const tokens = await rotateSession('refresh');
+    assert.equal(verifyAccessToken(tokens!.accessToken)?.provider, 'test');
   });
 });
 
 describe('two worlds: no Google for test profiles', () => {
   test('starting the Google consent is refused before anything is called', async () => {
     useWorld(TEST_WORLD);
+    const calls = fakeSupabase('test');
     const { res, answer } = response();
     await googleHandler(request(mintAccessToken('u-test', 'test'), { action: 'start' }), res);
     assert.equal(answer.status, 400);
-    assert.equal(answer.body?.code, 'INVALID_REQUEST');
+    assert.match(answer.body?.message ?? '', /Test profiles/);
+    assert.deepEqual(calls, []);
   });
 
-  test('finalizing a Google consent is refused before anything is called', async () => {
+  test('finalizing a Google consent is refused before the handle is looked at', async () => {
     useWorld(TEST_WORLD);
+    const calls = fakeSupabase('test');
     const { res, answer } = response();
-    await googleHandler(request(mintAccessToken('u-test', 'test'), { action: 'finalize' }, 'POST'), res);
+    const req = request(mintAccessToken('u-test', 'test'), { action: 'finalize' }, 'POST');
+    (req as { body: unknown }).body = { handle: 'a'.repeat(43) };
+    await googleHandler(req, res);
     assert.equal(answer.status, 400);
-    assert.equal(answer.body?.code, 'INVALID_REQUEST');
+    assert.match(answer.body?.message ?? '', /Test profiles/);
+    assert.deepEqual(calls, []);
+  });
+
+  test('the Sheets client refuses a test profile before reaching Google', async () => {
+    useWorld({ ...TEST_WORLD, SUPABASE_URL: 'https://fake.supabase.co' });
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'fake';
+    const calls = fakeSupabase('test');
+    await assert.rejects(getGoogleAuthForUser('u-test'), { code: 'SHEET_NOT_FOUND' });
+    assert.ok(calls.every((call) => call.includes('fake.supabase.co')), 'only the user row was read');
   });
 });
