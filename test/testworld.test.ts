@@ -92,6 +92,13 @@ describe('mock bank', () => {
     assert.ok(zalando.remittance_information!.includes('Purchase Date            12.12.2026'));
   });
 
+  test('the late foreign booking on the 2nd carries last month\'s purchase date', () => {
+    const shell = mockTransactions(new Date('2027-01-05T12:00:00Z')).find((t) => t.creditor?.name === 'Shell Flensburg')!;
+    assert.equal(shell.booking_date, '2027-01-02');
+    assert.equal(shell.transaction_date, null);
+    assert.ok(shell.remittance_information!.includes('Purchase Date            31.12.2026'));
+  });
+
   test('split payment lines share one reference', () => {
     const rent = txs.filter((t) => t.creditor?.name === 'Boligforeningen');
     assert.equal(rent.length, 3);
@@ -106,7 +113,7 @@ describe('mock bank', () => {
 
   test('moving the clock moves the account', () => {
     const later = mockTransactions(new Date('2027-01-03T12:00:00Z'));
-    assert.equal(later.find((t) => t.creditor?.name === 'Q8 Aarhus N')?.booking_date, '2027-01-02');
+    assert.equal(later.find((t) => t.creditor?.name === 'Shell Flensburg')?.booking_date, '2027-01-02');
   });
 
   const ore = (amount: string | null | undefined) => Math.round(Number(amount) * 100);
@@ -129,11 +136,11 @@ describe('mock bank', () => {
   test('last month\'s late booking is reserved over the month end and booked on the 2nd', () => {
     for (const day of ['2026-12-31', '2027-01-01']) {
       const at = new Date(`${day}T12:00:00Z`);
-      assert.equal(named(at, 'Q8 Aarhus N').some((t) => t.booking_date === '2027-01-02'), false);
+      assert.equal(named(at, 'Shell Flensburg').some((t) => t.booking_date === '2027-01-02'), false);
       assert.equal(reservedOn(at), 6500);
     }
     const second = new Date('2027-01-02T12:00:00Z');
-    assert.equal(named(second, 'Q8 Aarhus N')[0]?.booking_date, '2027-01-02');
+    assert.equal(named(second, 'Shell Flensburg')[0]?.booking_date, '2027-01-02');
     assert.equal(reservedOn(second), 0);
   });
 

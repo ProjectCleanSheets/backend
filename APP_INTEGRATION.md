@@ -357,7 +357,9 @@ A local backend (`npm run dev` in `backend/`, with `TEST_WORLD=1` in `backend/.e
 run without the real bank or a Google Sheet. It runs only on a local server, never on a
 Vercel preview or production, and only when `SUPABASE_PROD_URL` is set and differs from
 `SUPABASE_URL`. While it is on, the backend serves test profiles only: Google and Apple
-sign-in are refused, and test profiles can't start a bank or Google consent.
+sign-in are refused, a Google or Apple session's refresh answers `401 SESSION_EXPIRED`,
+and test profiles can't start a bank or Google consent. Any other backend refuses a test
+profile's access token and its refresh the same way.
 
 - **Sign in:** `POST /api/auth/session` with the JSON body `{ "testProfile": "owner-test" }`
   (or `"friend-test"`) and no identity token. The profile is created already set up:

@@ -23,8 +23,13 @@
 //  unattended account accesses per day. This makes exactly one, deliberately.
 //  Running it repeatedly will exhaust the budget the *app* needs.
 //
+//  The production credentials live in `.env.probe`, which nothing else loads:
+//  the dev server and the test world read `.env`, and never see a key that could
+//  touch the real bank or the production database.
+//
 import { config } from 'dotenv';
 config({ path: '.env', override: true });
+config({ path: '.env.probe', override: true });
 
 // `lib/enablebanking` reads the unprefixed names; point them at the production
 // application, which is a different application with its own key pair.
@@ -41,7 +46,7 @@ async function main() {
   const url = process.env.SUPABASE_PROD_URL;
   const key = process.env.SUPABASE_PROD_SERVICE_ROLE_KEY;
   if (!url || !key || key === 'PASTE_HERE') {
-    console.error('Set SUPABASE_PROD_URL and SUPABASE_PROD_SERVICE_ROLE_KEY in .env');
+    console.error('Set SUPABASE_PROD_URL in .env and SUPABASE_PROD_SERVICE_ROLE_KEY in .env.probe');
     process.exit(1);
   }
 

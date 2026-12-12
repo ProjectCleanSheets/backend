@@ -71,7 +71,7 @@ function sign(signingInput: string): string {
   return createHmac('sha256', signingKey()).update(signingInput).digest('base64url');
 }
 
-function mintAccessToken(userId: string, provider: AuthProvider): string {
+export function mintAccessToken(userId: string, provider: AuthProvider): string {
   const issuedAt = Math.floor(Date.now() / 1000);
   const payload = base64urlJson({
     iss: ACCESS_TOKEN_ISSUER,
@@ -117,13 +117,20 @@ export function verifyAccessToken(token: string): AccessTokenClaims | null {
     return null;
   }
   const provider = claims.provider;
-  if (provider === 'google' || provider === 'apple') {
-    return { userId: claims.sub, provider };
+  if (provider !== 'google' && provider !== 'apple' && provider !== 'test') {
+    return null;
   }
-  if (provider === 'test' && testWorldEnabled()) {
-    return { userId: claims.sub, provider };
-  }
-  return null;
+  return providerAllowed(provider) ? { userId: claims.sub, provider } : null;
+}
+
+/**
+ * Whether a session for this provider may be used or renewed here: the two worlds
+ * never meet. A backend running the test world serves test profiles only, so a
+ * real account can't reach the real bank or sheet through it; anywhere else a
+ * test profile's session is dead.
+ */
+export function providerAllowed(provider: AuthProvider, env: NodeJS.ProcessEnv = process.env): boolean {
+  return testWorldEnabled(env) ? provider === 'test' : provider !== 'test';
 }
 
 // Decodes a base64url JWT segment as JSON. Only ever called after the signature
@@ -218,8 +225,7 @@ export async function rotateSession(refreshToken: string): Promise<SessionTokens
     return null;
   }
 
-  // A test profile's session dies with the test world.
-  if (user.auth_provider === 'test' && !testWorldEnabled()) {
+  if (!providerAllowed(user.auth_provider as AuthProvider)) {
     return null;
   }
   return issueSession(userId, user.auth_provider as AuthProvider);
