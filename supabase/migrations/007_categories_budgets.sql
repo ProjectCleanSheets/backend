@@ -1,8 +1,10 @@
 -- Categories and budgets as database functions, so each change is one transaction
 -- (a reorder rewrites every position of a section, or none). Each function takes the
--- verified caller's user id and touches only that user's rows. A missing or foreign
--- row raises no_data_found (P0002), a bad argument invalid_parameter_value (22023); a
--- taken name surfaces as the unique index's unique_violation (23505).
+-- verified caller's user id and touches only that user's rows. Errors the caller maps:
+-- no_data_found (P0002) for a missing or foreign row; unique_violation (23505) for a
+-- taken name; invalid_parameter_value (22023), check_violation (23514),
+-- not_null_violation (23502), invalid_text_representation (22P02, a bad uuid) and
+-- numeric_value_out_of_range (22003) for bad input.
 --
 -- Postgres lets everyone execute a new function by default, so each one is revoked
 -- from public and granted to service_role only, like the tables.
@@ -34,14 +36,15 @@ as $$
   where user_id = p_user and section_id = p_section and archived_at is null;
 $$;
 
-create or replace function public.require_section(p_user uuid, p_section uuid)
+-- Locks the section row, so changes to one section's order run one at a time: two
+-- creates at once would otherwise both take the same next position.
+create or replace function public.lock_section(p_user uuid, p_section uuid)
 returns void
 language plpgsql
-stable
 set search_path = public
 as $$
 begin
-  perform 1 from sections where id = p_section and user_id = p_user;
+  perform 1 from sections where id = p_section and user_id = p_user for update;
   if not found then
     raise exception 'section not found' using errcode = 'no_data_found';
   end if;
@@ -57,7 +60,7 @@ as $$
 declare
   v_id uuid;
 begin
-  perform require_section(p_user, p_section);
+  perform lock_section(p_user, p_section);
   insert into categories (user_id, section_id, name, position)
   values (p_user, p_section, btrim(p_name), next_category_position(p_user, p_section))
   returning id into v_id;
@@ -80,14 +83,27 @@ end;
 $$;
 
 -- Moving a category puts it at the end of its new section. Its filings and budgets
--- stay with it, so past months count it under the section it is in now.
+-- stay with it, so past months count it under the section it is in now. A category
+-- with filings can't cross into or out of Income: that would turn past income into
+-- spending, or the reverse.
 create or replace function public.move_category(p_user uuid, p_category uuid, p_section uuid)
 returns void
 language plpgsql
 set search_path = public
 as $$
 begin
-  perform require_section(p_user, p_section);
+  perform lock_section(p_user, p_section);
+  if exists (
+    select 1 from categories c
+    join sections old on old.id = c.section_id
+    join sections new on new.id = p_section
+    where c.id = p_category and c.user_id = p_user
+      and (old.kind = 'income') <> (new.kind = 'income')
+      and exists (select 1 from filings f where f.category_id = c.id and f.user_id = p_user)
+  ) then
+    raise exception 'a category with filings can''t move into or out of Income'
+      using errcode = 'invalid_parameter_value';
+  end if;
   update categories
   set section_id = p_section, position = next_category_position(p_user, p_section)
   where id = p_category and user_id = p_user and archived_at is null and section_id <> p_section;
@@ -109,7 +125,7 @@ language plpgsql
 set search_path = public
 as $$
 begin
-  perform require_section(p_user, p_section);
+  perform lock_section(p_user, p_section);
   if p_ids is null
      or cardinality(p_ids) <> (select count(distinct x) from unnest(p_ids) as x)
      or (select array_agg(id order by id) from categories
@@ -139,8 +155,8 @@ begin
 end;
 $$;
 
--- Setting a budget confirms it. Past months stay editable, so an archived category's
--- budget in an old month can still be corrected.
+-- Setting a budget confirms it. An archived category takes a budget only in a month
+-- where it already has one (correcting history), so it never returns to a new month.
 create or replace function public.set_budget(p_user uuid, p_month uuid, p_category uuid, p_amount numeric)
 returns void
 language plpgsql
@@ -155,8 +171,15 @@ begin
   if not found then
     raise exception 'category not found' using errcode = 'no_data_found';
   end if;
-  if p_amount is null or p_amount < 0 then
-    raise exception 'a budget is zero or more' using errcode = 'invalid_parameter_value';
+  if p_amount is null or p_amount < 0 or p_amount <> round(p_amount, 2) then
+    raise exception 'a budget is zero or more, with at most two decimals'
+      using errcode = 'invalid_parameter_value';
+  end if;
+  perform 1 from categories c
+  where c.id = p_category and c.archived_at is not null
+    and not exists (select 1 from month_budgets b where b.month_id = p_month and b.category_id = c.id);
+  if found then
+    raise exception 'archived category' using errcode = 'invalid_parameter_value';
   end if;
   insert into month_budgets (user_id, month_id, category_id, amount, confirmed)
   values (p_user, p_month, p_category, p_amount, true)
@@ -182,7 +205,7 @@ $$;
 revoke execute on function
   public.ensure_sections(uuid),
   public.next_category_position(uuid, uuid),
-  public.require_section(uuid, uuid),
+  public.lock_section(uuid, uuid),
   public.create_category(uuid, uuid, text),
   public.rename_category(uuid, uuid, text),
   public.move_category(uuid, uuid, uuid),
@@ -195,7 +218,7 @@ from public, anon, authenticated;
 grant execute on function
   public.ensure_sections(uuid),
   public.next_category_position(uuid, uuid),
-  public.require_section(uuid, uuid),
+  public.lock_section(uuid, uuid),
   public.create_category(uuid, uuid, text),
   public.rename_category(uuid, uuid, text),
   public.move_category(uuid, uuid, uuid),

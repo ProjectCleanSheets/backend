@@ -88,7 +88,12 @@ describe('categories', () => {
     await t.refused(reorder, [user, section('expenses'), [c, a, a]], /every live category/);
     const elsewhere = await create(user, section('bills'), 'Rent');
     await t.refused(reorder, [user, section('expenses'), [c, a, elsewhere]], /every live category/);
-    assert.deepEqual(await order(user, section('expenses')), ['C', 'A', 'B']);
+    await t.refused(reorder, [user, section('expenses'), [c, a, null]], /every live category/);
+    assert.deepEqual(await order(user, section('expenses')), ['C', 'A', 'B'], 'a refused order changes nothing');
+    await t.pg.query(`select archive_category($1, $2)`, [user, b]);
+    await t.refused(reorder, [user, section('expenses'), [c, a, b]], /every live category/);
+    await t.pg.query(reorder, [user, section('expenses'), [a, c]]);
+    assert.deepEqual(await order(user, section('expenses')), ['A', 'C']);
   });
 
   test('a moved category goes to the end of its new section; a name clash there is refused', async () => {
@@ -119,6 +124,25 @@ describe('categories', () => {
   });
 });
 
+describe('moving across Income', () => {
+  test('is refused once the category has filings, allowed before', async () => {
+    const { user, section } = await userWithSections('move-income');
+    const salary = await create(user, section('income'), 'Salary');
+    await t.pg.query(`select move_category($1, $2, $3)`, [user, salary, section('expenses')]);
+    await t.pg.query(`select move_category($1, $2, $3)`, [user, salary, section('income')]);
+    const month = await newMonth(user);
+    const tx = (await t.one<{ id: string }>(
+      `insert into bank_transactions (user_id, account_id, booking_date, amount, currency, raw)
+       values ($1, 'acc', '2027-01-25', 28500, 'DKK', '{}') returning id`, [user])).id;
+    await t.pg.query(
+      `insert into filings (user_id, transaction_id, month_id, category_id, amount) values ($1, $2, $3, $4, 28500)`,
+      [user, tx, month, salary]);
+    await t.refused(`select move_category($1, $2, $3)`, [user, salary, section('expenses')], /out of Income/);
+    const food = await create(user, section('expenses'), 'Food');
+    await t.pg.query(`select move_category($1, $2, $3)`, [user, food, section('bills')]);
+  });
+});
+
 describe('budgets', () => {
   test('setting a budget confirms it; setting again updates the one row', async () => {
     const { user, section } = await userWithSections('budget');
@@ -130,6 +154,19 @@ describe('budgets', () => {
       `select amount, confirmed from month_budgets where month_id = $1`, [month]);
     assert.deepEqual(rows, [{ amount: '2750.50', confirmed: true }]);
     await t.refused(`select set_budget($1, $2, $3, -1)`, [user, month, food], /zero or more/);
+    await t.refused(`select set_budget($1, $2, $3, null)`, [user, month, food], /zero or more/);
+    await t.refused(`select set_budget($1, $2, $3, 1.005)`, [user, month, food], /two decimals/);
+  });
+
+  test('an archived category keeps its old budgets editable but gets no new one', async () => {
+    const { user, section } = await userWithSections('budget-archived');
+    const gym = await create(user, section('expenses'), 'Gym');
+    const january = await newMonth(user, '2027-01-01');
+    await t.pg.query(`select set_budget($1, $2, $3, 300)`, [user, january, gym]);
+    await t.pg.query(`select archive_category($1, $2)`, [user, gym]);
+    await t.pg.query(`select set_budget($1, $2, $3, 250)`, [user, january, gym]);
+    const february = await newMonth(user, '2027-02-01');
+    await t.refused(`select set_budget($1, $2, $3, 300)`, [user, february, gym], /archived category/);
   });
 
   test('confirming a placeholder keeps its amount', async () => {
@@ -164,6 +201,8 @@ describe("another user's rows", () => {
     await t.refused(`select reorder_categories($1, $2, $3::uuid[])`, [a.user, b.section('expenses'), [bFood]], /section not found/);
     await t.refused(`select set_budget($1, $2, $3, 1)`, [a.user, bMonth, aFood], /month not found/);
     await t.refused(`select set_budget($1, $2, $3, 1)`, [a.user, aMonth, bFood], /category not found/);
+    await t.pg.query(`select set_budget($1, $2, $3, 1)`, [b.user, bMonth, bFood]);
+    await t.refused(`select confirm_budget($1, $2, $3)`, [a.user, bMonth, bFood], /budget not found/);
 
     const untouched = await t.one<{ name: string; archived_at: string | null }>(
       `select name, archived_at from categories where id = $1`, [bFood]);
