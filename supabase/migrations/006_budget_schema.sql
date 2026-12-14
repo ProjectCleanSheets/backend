@@ -15,9 +15,9 @@
 alter table public.users add column if not exists currency text
   check (currency ~ '^[A-Z]{3}$');
 
--- One row per user per calendar month. carry_in is the previous month's leftover
--- (or the opening amount for the first month); leftover is fixed when the month
--- closes and recomputed when a closed month changes.
+-- One row per user per calendar month. carry_in is the previous month's leftover (or
+-- the opening amount for the first month). A month's own leftover is computed from
+-- its filings and stored only once, as the next month's carry_in.
 create table if not exists public.months (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.users (id) on delete cascade,
@@ -25,7 +25,6 @@ create table if not exists public.months (
   carry_in numeric(14, 2) not null default 0,
   status text not null default 'open' check (status in ('open', 'closed')),
   closed_at timestamptz,
-  leftover numeric(14, 2),
   created_at timestamptz not null default now(),
   check ((status = 'closed') = (closed_at is not null)),
   unique (user_id, month),
@@ -55,9 +54,9 @@ create table if not exists public.categories (
   unique (user_id, id)
 );
 
--- Two live categories can't share a name; an archived one frees its name.
+-- Two live categories in one section can't share a name; an archived one frees its name.
 create unique index if not exists categories_live_name_key
-  on public.categories (user_id, lower(btrim(name))) where archived_at is null;
+  on public.categories (user_id, section_id, lower(btrim(name))) where archived_at is null;
 
 -- A month's budget per category. New months copy the last one's as unconfirmed
 -- placeholders: they count as budgeted but show as unconfirmed until edited or confirmed.
@@ -68,7 +67,6 @@ create table if not exists public.month_budgets (
   category_id uuid not null,
   amount numeric(14, 2) not null check (amount >= 0),
   confirmed boolean not null default false,
-  updated_at timestamptz not null default now(),
   foreign key (user_id, month_id) references public.months (user_id, id) on delete cascade,
   foreign key (user_id, category_id) references public.categories (user_id, id),
   unique (month_id, category_id)
@@ -76,11 +74,10 @@ create table if not exists public.month_budgets (
 
 -- One row per booked bank transaction, with our own id: filings point here, never at
 -- the bank's entry_reference, which Danske reuses across the lines of a split payment.
--- The unique key that stops a refetch from adding a row twice comes with bank ingest.
 create table if not exists public.bank_transactions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.users (id) on delete cascade,
-  account_id text not null,
+  account_id text not null,                 -- stable across re-consents (IBAN or the bank's identification hash), never the consent's account uid
   entry_reference text,
   booking_date date not null,
   purchase_date date,                       -- parsed from "Purchase Date dd.mm.yyyy" when the text has one
@@ -100,7 +97,7 @@ create index if not exists bank_transactions_user_booking_idx
 create table if not exists public.bank_balances (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.users (id) on delete cascade,
-  account_id text not null,
+  account_id text not null,                 -- same identifier as bank_transactions.account_id
   booked numeric(14, 2) not null,
   available numeric(14, 2) not null,
   currency text not null check (currency ~ '^[A-Z]{3}$'),
@@ -111,8 +108,10 @@ create index if not exists bank_balances_user_account_idx
   on public.bank_balances (user_id, account_id, fetched_at desc);
 
 -- A transaction filed into a month and category. Several rows for one transaction are
--- a split; the API makes the parts add up to the transaction's amount. A refund (money
--- in) filed into an expense category reduces that category's spent.
+-- a split; the API makes the parts add up to the transaction's amount. Each part has
+-- the transaction's sign (money out negative), so a refund filed into an expense
+-- category is positive and reduces that category's spent. Removing a bank row that
+-- has filings is refused, so a refetch can never silently drop a user's filings.
 create table if not exists public.filings (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.users (id) on delete cascade,
@@ -121,8 +120,7 @@ create table if not exists public.filings (
   category_id uuid not null,
   amount numeric(14, 2) not null check (amount <> 0),
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  foreign key (user_id, transaction_id) references public.bank_transactions (user_id, id) on delete cascade,
+  foreign key (user_id, transaction_id) references public.bank_transactions (user_id, id),
   foreign key (user_id, month_id) references public.months (user_id, id),
   foreign key (user_id, category_id) references public.categories (user_id, id)
 );

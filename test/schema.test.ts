@@ -146,12 +146,23 @@ describe('rules', () => {
     await db.query(`insert into months (user_id, month, status, closed_at) values ($1, '2027-03-01', 'closed', now())`, [u]);
   });
 
-  test('two live categories cannot share a name; archiving one frees it', async () => {
+  test('two live categories in one section cannot share a name; archiving one frees it', async () => {
     const s = await seed('rules-names');
     const add = `insert into categories (user_id, section_id, name, position) values ($1, $2, $3, 2)`;
     await refused(add, [s.user, s.section, ' groceries '], /unique/);
+    const bills = (await one<{ id: string }>(
+      `insert into sections (user_id, kind, position) values ($1, 'bills', 2) returning id`, [s.user])).id;
+    await db.query(add, [s.user, bills, 'Groceries']);
     await db.query(`update categories set archived_at = now() where id = $1`, [s.category]);
     await db.query(add, [s.user, s.section, 'Groceries']);
+  });
+
+  test('a bank row with filings cannot be deleted', async () => {
+    const s = await seed('rules-keep-filings');
+    await db.query(
+      `insert into filings (user_id, transaction_id, month_id, category_id, amount) values ($1, $2, $3, $4, -142.50)`,
+      [s.user, s.transaction, s.month, s.category]);
+    await refused(`delete from bank_transactions where id = $1`, [s.transaction], /foreign key/);
   });
 
   test('one budget per month and category, never negative, unconfirmed by default', async () => {
