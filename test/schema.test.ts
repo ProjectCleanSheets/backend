@@ -1,50 +1,26 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { PGlite } from '@electric-sql/pglite';
 import { OWNED_ROWS } from '../lib/accountdata';
+import { openTestDb, type TestDb } from './fixtures/db';
 
-// Every migration, applied in order to a real Postgres (PGlite, in memory), so the
-// schema's own rules are tested: RLS and grants on every table, and that one user's
-// rows can never point at another user's.
+// The schema's own rules, on a real Postgres: RLS and grants on every table, and that
+// one user's rows can never point at another user's.
 
-const MIGRATIONS = join(__dirname, '..', 'supabase', 'migrations');
-let db: PGlite;
+let t: TestDb;
+let db: TestDb['pg'];
+let rows: TestDb['rows'];
+let one: TestDb['one'];
+let refused: TestDb['refused'];
+let newUser: TestDb['newUser'];
 
 before(async () => {
-  db = new PGlite();
-  // Supabase's roles, which the migrations grant to.
-  await db.exec('create role anon; create role authenticated; create role service_role;');
-  for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()) {
-    await db.exec(readFileSync(join(MIGRATIONS, file), 'utf8'));
-  }
+  t = await openTestDb();
+  ({ pg: db, rows, one, refused, newUser } = t);
 });
 
 after(async () => {
   await db.close();
 });
-
-async function rows<T>(sql: string, params: unknown[] = []): Promise<T[]> {
-  return (await db.query<T>(sql, params)).rows;
-}
-
-async function one<T>(sql: string, params: unknown[] = []): Promise<T> {
-  const [row] = await rows<T>(sql, params);
-  return row;
-}
-
-async function refused(sql: string, params: unknown[], why: RegExp): Promise<void> {
-  await assert.rejects(db.query(sql, params), why);
-}
-
-async function newUser(subject: string): Promise<string> {
-  const row = await one<{ id: string }>(
-    `insert into users (auth_provider, provider_subject) values ('test', $1) returning id`,
-    [subject],
-  );
-  return row.id;
-}
 
 /** A user with one section, category, month and transaction. */
 async function seed(subject: string) {
