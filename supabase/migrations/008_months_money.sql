@@ -24,7 +24,8 @@ as $$
 $$;
 
 -- Walks the user's months in order and sets each carry_in to the previous month's
--- leftover. The first month keeps its opening amount.
+-- leftover. The first month keeps its opening amount. Locks the user's row first, so
+-- two filings saved at once walk one after the other and the second sees the first.
 create or replace function public.refresh_carry_ins(p_user uuid)
 returns void
 language plpgsql
@@ -34,6 +35,7 @@ declare
   m record;
   v_leftover numeric(14, 2);
 begin
+  perform 1 from users where id = p_user for update;
   for m in
     select mo.id, mo.carry_in,
            mo.carry_in + coalesce((select sum(f.amount) from filings f
@@ -61,9 +63,11 @@ begin
 end;
 $$;
 
+-- Only a change of amount or month moves money between months; a re-file into another
+-- category of the same month leaves every leftover as it is.
 drop trigger if exists filings_refresh_carry_ins on public.filings;
 create trigger filings_refresh_carry_ins
-  after insert or update or delete on public.filings
+  after insert or delete or update of amount, month_id on public.filings
   for each row execute function public.filings_refresh_carry_ins();
 
 -- Starts a month. The first month takes an opening amount as its carry_in. Every later
@@ -110,11 +114,8 @@ begin
   update months set status = 'closed', closed_at = now()
   where id = v_latest.id and status = 'open';
 
-  insert into months (user_id, month, carry_in)
-  values (p_user, p_month,
-          v_latest.carry_in + coalesce((select sum(amount) from filings
-                                        where month_id = v_latest.id and user_id = p_user), 0))
-  returning id into v_id;
+  insert into months (user_id, month) values (p_user, p_month) returning id into v_id;
+  perform refresh_carry_ins(p_user);
 
   insert into month_budgets (user_id, month_id, category_id, amount, confirmed)
   select p_user, v_id, b.category_id, b.amount, false
@@ -123,6 +124,25 @@ begin
   where b.month_id = v_latest.id and b.user_id = p_user and c.archived_at is null;
 
   return v_id;
+end;
+$$;
+
+-- Changes the first month's opening amount; every later carry-in follows.
+create or replace function public.set_opening(p_user uuid, p_amount numeric)
+returns void
+language plpgsql
+set search_path = public
+as $$
+begin
+  if p_amount is null or p_amount <> round(p_amount, 2) then
+    raise exception 'the opening amount has at most two decimals' using errcode = 'invalid_parameter_value';
+  end if;
+  update months set carry_in = p_amount
+  where id = (select id from months where user_id = p_user order by month limit 1);
+  if not found then
+    raise exception 'no month started yet' using errcode = 'no_data_found';
+  end if;
+  perform refresh_carry_ins(p_user);
 end;
 $$;
 
@@ -159,18 +179,18 @@ as $$
          q.in_queue
   from months m
   cross join lateral (
-    select coalesce(sum(fi.amount) filter (where s.kind = 'income'), 0) as income,
-           coalesce(-sum(fi.amount) filter (where s.kind = 'expenses'), 0) as expenses,
-           coalesce(-sum(fi.amount) filter (where s.kind = 'bills'), 0) as bills,
-           coalesce(-sum(fi.amount) filter (where s.kind = 'liabilities'), 0) as liabilities,
-           coalesce(-sum(fi.amount) filter (where s.kind = 'savings'), 0) as savings
+    select coalesce(sum(fi.amount) filter (where s.kind = 'income'), 0)::numeric(14, 2) as income,
+           coalesce(-sum(fi.amount) filter (where s.kind = 'expenses'), 0)::numeric(14, 2) as expenses,
+           coalesce(-sum(fi.amount) filter (where s.kind = 'bills'), 0)::numeric(14, 2) as bills,
+           coalesce(-sum(fi.amount) filter (where s.kind = 'liabilities'), 0)::numeric(14, 2) as liabilities,
+           coalesce(-sum(fi.amount) filter (where s.kind = 'savings'), 0)::numeric(14, 2) as savings
     from filings fi
     join categories c on c.id = fi.category_id
     join sections s on s.id = c.section_id
     where fi.month_id = m.id and fi.user_id = p_user
   ) f
   cross join lateral (
-    select coalesce(sum(mb.amount) filter (where s.kind <> 'income'), 0) as budgeted,
+    select coalesce(sum(mb.amount) filter (where s.kind <> 'income'), 0)::numeric(14, 2) as budgeted,
            (count(*) filter (where not mb.confirmed))::integer as unconfirmed
     from month_budgets mb
     join categories c on c.id = mb.category_id
@@ -188,8 +208,23 @@ as $$
   order by m.month;
 $$;
 
+-- All transactions with no filing, whatever their month: the queue's length, which also
+-- counts bookings whose month isn't started yet.
+create or replace function public.unfiled_count(p_user uuid)
+returns integer
+language sql
+stable
+set search_path = public
+as $$
+  select count(*)::integer
+  from bank_transactions t
+  where t.user_id = p_user
+    and not exists (select 1 from filings f where f.transaction_id = t.id and f.user_id = p_user);
+$$;
+
 -- Money the bank has reserved but not booked yet: booked − available, from the latest
--- balance of each account. Null before any balance has been fetched.
+-- balance of each account in the user's currency (adding DKK to EUR means nothing).
+-- Null before any such balance has been fetched.
 create or replace function public.still_reserved(p_user uuid)
 returns numeric
 language sql
@@ -198,10 +233,11 @@ set search_path = public
 as $$
   select sum(booked - available)
   from (
-    select distinct on (account_id) booked, available
-    from bank_balances
-    where user_id = p_user
-    order by account_id, fetched_at desc
+    select distinct on (b.account_id) b.booked, b.available
+    from bank_balances b
+    join users u on u.id = b.user_id and u.currency = b.currency
+    where b.user_id = p_user
+    order by b.account_id, b.fetched_at desc, b.id
   ) latest;
 $$;
 
@@ -210,7 +246,9 @@ revoke execute on function
   public.refresh_carry_ins(uuid),
   public.filings_refresh_carry_ins(),
   public.start_month(uuid, date, numeric),
+  public.set_opening(uuid, numeric),
   public.month_summaries(uuid),
+  public.unfiled_count(uuid),
   public.still_reserved(uuid)
 from public, anon, authenticated;
 
@@ -219,6 +257,8 @@ grant execute on function
   public.refresh_carry_ins(uuid),
   public.filings_refresh_carry_ins(),
   public.start_month(uuid, date, numeric),
+  public.set_opening(uuid, numeric),
   public.month_summaries(uuid),
+  public.unfiled_count(uuid),
   public.still_reserved(uuid)
 to service_role;

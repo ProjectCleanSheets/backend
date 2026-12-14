@@ -93,8 +93,27 @@ describe('starting months', () => {
     assert.equal(s.available, '5600.00');
   });
 
-  test('another user, or none, is refused', async () => {
+  test('an unknown user is refused', async () => {
     await t.refused(`select start_month('00000000-0000-0000-0000-000000000000', '2027-01-01', null)`, [], /user not found/);
+  });
+
+  test('no opening means 0; an opening with three decimals is refused', async () => {
+    const u = await setup('opening');
+    await t.refused(`select start_month($1, '2027-01-01', 10.005)`, [u.user], /two decimals/);
+    await u.start('2027-01-01');
+    assert.equal((await u.summary('2027-01')).carry_in, '0.00');
+  });
+
+  test('changing the opening amount moves every later carry-in', async () => {
+    const u = await setup('set-opening');
+    await t.refused(`select set_opening($1, 100)`, [u.user], /no month started/);
+    const food = await u.category('expenses', 'Food');
+    const jan = await u.start('2027-01-01', 1000);
+    await u.file(await u.transaction(-300, '2027-01-04'), jan, food, -300);
+    await u.start('2027-02-01');
+    await u.start('2027-03-01');
+    await t.pg.query(`select set_opening($1, 2500)`, [u.user]);
+    assert.deepEqual((await u.summaries()).map((s) => s.carry_in), ['2500.00', '2200.00', '2200.00']);
   });
 });
 
@@ -128,6 +147,15 @@ describe('a month’s money', () => {
     assert.equal(s.available, '17500.00'); // 1000 + 28500 − 12000
   });
 
+  test('the unfiled count includes months not started yet', async () => {
+    const u = await setup('unfiled');
+    await u.start('2026-12-01');
+    await u.transaction(-100, '2026-12-20');
+    await u.transaction(-75, '2027-01-02'); // January isn't started
+    assert.equal((await u.summary('2026-12')).in_queue, 1);
+    assert.equal((await t.one<{ n: number }>(`select unfiled_count($1) as n`, [u.user])).n, 2);
+  });
+
   test('in_queue counts unfiled transactions by their default month', async () => {
     const u = await setup('queue');
     const food = await u.category('expenses', 'Food');
@@ -139,6 +167,18 @@ describe('a month’s money', () => {
     await u.file(await u.transaction(-20, '2026-12-22'), dec, food, -20);
     assert.equal((await u.summary('2026-12')).in_queue, 2);
     assert.equal((await u.summary('2027-01')).in_queue, 1);
+  });
+});
+
+describe('a month that ends negative', () => {
+  test('makes the next pot start lower', async () => {
+    const u = await setup('overspent');
+    const food = await u.category('expenses', 'Food');
+    const jan = await u.start('2027-01-01', 200);
+    await u.file(await u.transaction(-650, '2027-01-09'), jan, food, -650);
+    await u.start('2027-02-01');
+    assert.equal((await u.summary('2027-01')).leftover, '-450.00');
+    assert.equal((await u.summary('2027-02')).carry_in, '-450.00');
   });
 });
 
@@ -166,6 +206,43 @@ describe('a change in a closed month', () => {
     assert.deepEqual(await carries(), ['1000.00', '1000.00', '900.00']);
   });
 
+  test('a split saved in one statement carries forward like single filings', async () => {
+    const u = await setup('split-statement');
+    const food = await u.category('expenses', 'Food');
+    const fun = await u.category('expenses', 'Fun');
+    const jan = await u.start('2027-01-01', 1000);
+    await u.start('2027-02-01');
+    const tx = await u.transaction(-300, '2027-01-08');
+    await t.pg.query(
+      `insert into filings (user_id, transaction_id, month_id, category_id, amount)
+       values ($1, $2, $3, $4, -200), ($1, $2, $3, $5, -100)`, [u.user, tx, jan, food, fun]);
+    assert.equal((await u.summary('2027-02')).carry_in, '700.00');
+  });
+
+  test('moving a category between spending sections leaves every leftover as it is', async () => {
+    const u = await setup('move-section');
+    const phone = await u.category('expenses', 'Phone');
+    const jan = await u.start('2027-01-01', 1000);
+    await u.file(await u.transaction(-199, '2027-01-03'), jan, phone, -199);
+    await u.start('2027-02-01');
+    await t.pg.query(`select move_category($1, $2, $3)`, [u.user, phone, u.section('bills')]);
+    const s = await u.summary('2027-01');
+    assert.deepEqual([s.spent_expenses, s.spent_bills, s.leftover], ['0.00', '199.00', '801.00']);
+    assert.equal((await u.summary('2027-02')).carry_in, '801.00');
+  });
+
+  test('wiping the user in the account-deletion order works with the trigger live', async () => {
+    const u = await setup('wipe');
+    const food = await u.category('expenses', 'Food');
+    const jan = await u.start('2027-01-01', 1000);
+    await u.file(await u.transaction(-10, '2027-01-03'), jan, food, -10);
+    await u.start('2027-02-01');
+    for (const table of ['filings', 'month_budgets', 'bank_balances', 'bank_transactions', 'categories', 'sections', 'months', 'users']) {
+      await t.pg.query(`delete from ${table} where ${table === 'users' ? 'id' : 'user_id'} = $1`, [u.user]);
+    }
+    assert.equal((await t.one<{ n: number }>(`select count(*)::int as n from months where user_id = $1`, [u.user])).n, 0);
+  });
+
   test("never touches another user's months", async () => {
     const a = await setup('reflow-a');
     const b = await setup('reflow-b');
@@ -181,14 +258,19 @@ describe('a change in a closed month', () => {
 });
 
 describe('still reserved', () => {
-  test('is booked − available of the latest balance per account, null before any', async () => {
+  test('is booked − available of the latest balance per account in the user’s currency, null before any', async () => {
     const u = await setup('reserved');
+    await t.pg.query(`update users set currency = 'DKK' where id = $1`, [u.user]);
     assert.equal((await t.one<{ r: string | null }>(`select still_reserved($1) as r`, [u.user])).r, null);
     const add = `insert into bank_balances (user_id, account_id, booked, available, currency, fetched_at)
                  values ($1, $2, $3, $4, 'DKK', $5)`;
     await t.pg.query(add, [u.user, 'main', 15000, 14000, '2027-01-05T08:00:00Z']);
     await t.pg.query(add, [u.user, 'main', 15174.87, 12475.32, '2027-01-06T08:00:00Z']);
     await t.pg.query(add, [u.user, 'card', 500, 450, '2027-01-06T08:00:00Z']);
-    assert.equal((await t.one<{ r: string }>(`select still_reserved($1) as r`, [u.user])).r, '2749.55');
+    await t.pg.query(
+      `insert into bank_balances (user_id, account_id, booked, available, currency) values ($1, 'eur', 90, 10, 'EUR')`,
+      [u.user]);
+    assert.equal((await t.one<{ r: string }>(`select still_reserved($1) as r`, [u.user])).r, '2749.55',
+      'another currency is left out');
   });
 });
