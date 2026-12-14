@@ -4,9 +4,17 @@ import { getSupabase } from './supabase';
 // deletion and the test world's profile reset both go through here, so a new table
 // only has to be added once.
 
-// Pending grants and sessions first, the users row last. Each delete filters by the
-// given internal user id only.
+// Children before the rows they point at (filings before transactions, months and
+// categories), pending grants and sessions next, the users row last. Each delete
+// filters by the given internal user id only.
 export const OWNED_ROWS: { table: string; column: string }[] = [
+  { table: 'filings', column: 'user_id' },
+  { table: 'month_budgets', column: 'user_id' },
+  { table: 'bank_balances', column: 'user_id' },
+  { table: 'bank_transactions', column: 'user_id' },
+  { table: 'categories', column: 'user_id' },
+  { table: 'sections', column: 'user_id' },
+  { table: 'months', column: 'user_id' },
   { table: 'bank_pending_sessions', column: 'initiator_user_id' },
   { table: 'google_pending_grants', column: 'initiator_user_id' },
   { table: 'user_sessions', column: 'user_id' },
