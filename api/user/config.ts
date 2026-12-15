@@ -34,9 +34,13 @@ export const configUpdateSchema = z
 
 const CONFIG_COLUMNS = 'sheet_id, column_mapping, currency';
 
-export function configBody(row: { sheet_id?: string | null; column_mapping?: unknown; currency?: string | null } | null) {
+export function configBody(
+  row: { sheet_id?: string | null; column_mapping?: unknown; currency?: string | null } | null,
+  suggested: string | null = null,
+) {
   return {
     currency: row?.currency ?? null,
+    suggestedCurrency: row?.currency ? null : suggested,
     sheetId: row?.sheet_id ?? null,
     columnMapping: row?.column_mapping ?? null,
   };
@@ -59,6 +63,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 }
 
+/**
+ * The bank account's currency, offered while the user has none: the stored balances'
+ * when they agree, else the newest transaction's (a bank that sends no booked and
+ * available balance still has one). Null before the first bank fetch.
+ */
+export function suggestCurrency(balanceCurrencies: string[], newestTransactionCurrency: string | null): string | null {
+  const distinct = new Set(balanceCurrencies);
+  if (distinct.size === 1) return [...distinct][0];
+  return newestTransactionCurrency;
+}
+
+async function bankCurrency(userId: string): Promise<string | null> {
+  const db = getSupabase();
+  const [balances, newest] = await Promise.all([
+    db.from('bank_balances').select('currency').eq('user_id', userId),
+    db.from('bank_transactions').select('currency').eq('user_id', userId)
+      .order('booking_date', { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  if (balances.error || newest.error) {
+    console.error('user/config: reading the bank currency failed');
+    return null;
+  }
+  return suggestCurrency(
+    (balances.data ?? []).map((b) => b.currency as string),
+    (newest.data?.currency as string | undefined) ?? null,
+  );
+}
+
 async function getConfig(userId: string, res: VercelResponse): Promise<void> {
   const { data, error } = await getSupabase()
     .from('users')
@@ -69,7 +101,7 @@ async function getConfig(userId: string, res: VercelResponse): Promise<void> {
     return sendError(res, 500, 'SUPABASE_ERROR', 'Could not load user config');
   }
 
-  res.status(200).json(configBody(data));
+  res.status(200).json(configBody(data, data?.currency ? null : await bankCurrency(userId)));
 }
 
 async function updateConfig(userId: string, req: VercelRequest, res: VercelResponse): Promise<void> {
