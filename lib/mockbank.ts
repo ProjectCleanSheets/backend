@@ -70,8 +70,7 @@ const MONTH: MonthlyFixture[] = [
   { key: 'rent-el', day: 9, amount: '450.00', direction: 'DBIT', name: 'Boligforeningen', reference: 'rent', remittance: () => ['El'] },
   { key: 'rent-tv', day: 9, amount: '299.00', direction: 'DBIT', name: 'Boligforeningen', reference: 'rent', remittance: () => ['TV'] },
   { key: 'refund', day: 10, amount: '249.00', direction: 'CRDT', name: 'Salling Group' },
-  // Two identical purchases on one day. They carry different references until the
-  // real Danske check says otherwise.
+  // Two identical purchases on one day, with different references and balances after.
   { key: 'rema-1', day: 12, amount: '89.95', direction: 'DBIT', name: 'Rema 1000 Skejby' },
   { key: 'rema-2', day: 12, amount: '89.95', direction: 'DBIT', name: 'Rema 1000 Skejby' },
   {

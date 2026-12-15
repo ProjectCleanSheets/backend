@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { purchaseDate, toBalanceRow, toBankRow, type BankRow } from '../lib/bankrows';
 import type { EnableBankingTransaction } from '../lib/enablebanking';
+import { MOCK_ACCOUNT, mockSnapshot, snapshotOf } from '../lib/bankingest';
 import { mockBalances, mockTransactions } from '../lib/mockbank';
 import { openTestDb, type TestDb } from './fixtures/db';
 
@@ -41,6 +42,7 @@ describe('purchase date', () => {
     assert.equal(purchaseDate(['SHELL FLENSBURG', 'Purchase Date            31.12.2026']), '2026-12-31');
     assert.equal(purchaseDate(['Netto Aarhus C']), null);
     assert.equal(purchaseDate(['Purchase Date 30.02.2027']), null);
+    assert.equal(purchaseDate(['Purchase Date: 2.1.2027']), '2027-01-02');
     assert.equal(purchaseDate(null), null);
   });
 });
@@ -66,6 +68,12 @@ describe('a bank transaction as a row', () => {
     assert.deepEqual([refund.amount, refund.merchant], [89.95, 'Salling Group']);
   });
 
+  test('text lines lose their padding; a zero row is left out', () => {
+    const row = toBankRow({ ...base, remittance_information: ['Shell Flensburg', 'Amount                   EUR 8.72'] }, ACCOUNT)!;
+    assert.equal(row.remittance, 'Shell Flensburg / Amount EUR 8.72');
+    assert.equal(toBankRow({ ...base, transaction_amount: { currency: 'DKK', amount: '0.00' } }, ACCOUNT), null);
+  });
+
   test('without a counterparty the first text line is the merchant', () => {
     assert.equal(toBankRow({ ...base, creditor: null }, ACCOUNT)!.merchant, 'Rema 1000 Skejby');
   });
@@ -80,6 +88,32 @@ describe('a bank transaction as a row', () => {
   test('balances need both booked and available', () => {
     assert.deepEqual(toBalanceRow(mockBalances(NOW), ACCOUNT)?.currency, 'DKK');
     assert.equal(toBalanceRow(mockBalances(NOW).filter((b) => b.balance_type === 'ITBD'), ACCOUNT), null);
+    const mixed = mockBalances(NOW).map((b) =>
+      b.balance_type === 'ITAV' ? { ...b, balance_amount: { ...b.balance_amount, currency: 'EUR' } } : b);
+    assert.equal(toBalanceRow(mixed, ACCOUNT), null, 'booked and available in different currencies');
+  });
+});
+
+describe('a fetch as a snapshot', () => {
+  test('the mock bank is one account; unreadable booked rows are counted', () => {
+    const mock = mockSnapshot(NOW);
+    assert.ok(mock.transactions.length > 0);
+    assert.ok(mock.transactions.every((r) => r.account_id === MOCK_ACCOUNT));
+    assert.equal(mock.balances?.length, 1);
+    const snap = snapshotOf([{
+      accountId: 'a',
+      transactions: [...mockTransactions(NOW).slice(0, 2), { status: 'BOOK', booking_date: '2027-01-01', transaction_amount: { amount: 'x' } }, { status: 'PDNG' }],
+      balances: mockBalances(NOW),
+    }]);
+    assert.deepEqual([snap.transactions.length, snap.skipped], [2, 1]);
+  });
+
+  test('balances are left out when any account lacks them', () => {
+    const snap = snapshotOf([
+      { accountId: 'a', transactions: [], balances: mockBalances(NOW) },
+      { accountId: 'b', transactions: [], balances: [] },
+    ]);
+    assert.equal(snap.balances, null);
   });
 });
 
@@ -146,6 +180,31 @@ describe('ingest', () => {
     await ingest(user, rows());
     assert.equal((await t.one<{ n: number }>(`select count(*)::int as n from bank_balances where user_id = $1`, [user])).n, 1,
       'a fetch without balances keeps the last ones');
+  });
+
+  test('a row without a reference is still stored only once', async () => {
+    const user = await t.newUser('ingest-noref');
+    const row = { ...rows()[0], entry_reference: null };
+    assert.equal(await ingest(user, [row]), 1);
+    assert.equal(await ingest(user, [row]), 0);
+  });
+
+  test('rows without balance after that match on everything else merge into one (the key needs it)', async () => {
+    const user = await t.newUser('ingest-nobalance');
+    const [a] = rows();
+    assert.equal(await ingest(user, [{ ...a, balance_after: null }, { ...a, balance_after: null, raw: { ...a.raw, remittance_information: ['twin'] } }]), 1);
+  });
+
+  test('history from before the first month stays out of the queue and its count', async () => {
+    const user = await t.newUser('ingest-history');
+    await ingest(user, rows());
+    const all = (await queue(user)).length;
+    assert.ok(all > 0, 'with no month started the whole fetch shows');
+    await t.pg.query(`select start_month($1, '2027-01-01', 0)`, [user]);
+    const january = (await queue(user)).filter((r) => day(r.default_month) === '2027-01-01').length;
+    assert.ok(january > 0 && january < all);
+    assert.equal((await queue(user)).length, january);
+    assert.equal((await t.one<{ n: number }>(`select unfiled_count($1) as n`, [user])).n, january);
   });
 
   test("one user's rows never reach another user's queue", async () => {

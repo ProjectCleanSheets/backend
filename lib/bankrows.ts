@@ -26,8 +26,8 @@ export interface BalanceRow {
 }
 
 // Danske puts a card purchase's date only in the text, e.g. "Purchase Date 31.12.2026";
-// transaction_date is always empty.
-const PURCHASE_DATE = /Purchase Date\s+(\d{2})\.(\d{2})\.(\d{4})/i;
+// transaction_date is always empty. A colon or a one-digit day or month still reads.
+const PURCHASE_DATE = /Purchase Date\W*(\d{1,2})\.(\d{1,2})\.(\d{4})/i;
 
 /** The purchase date from the remittance lines, as YYYY-MM-DD, or null when there is none. */
 export function purchaseDate(lines: readonly (string | null)[] | null | undefined): string | null {
@@ -35,7 +35,7 @@ export function purchaseDate(lines: readonly (string | null)[] | null | undefine
     const match = line?.match(PURCHASE_DATE);
     if (!match) continue;
     const [, day, month, year] = match;
-    const iso = `${year}-${month}-${day}`;
+    const iso = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
     const parsed = new Date(`${iso}T00:00:00Z`);
     if (!Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(iso)) return iso;
   }
@@ -49,19 +49,19 @@ function money(value: string | null | undefined): number | null {
 }
 
 /**
- * A booked bank transaction as a row to store, or null for one that isn't booked or
- * can't be read. The merchant is the counterparty: the creditor on money out, the
- * debtor on money in.
+ * A booked bank transaction as a row to store, or null for one that isn't booked,
+ * can't be read, or moves no money (a zero row could never be filed). The merchant is
+ * the counterparty: the creditor on money out, the debtor on money in.
  */
 export function toBankRow(tx: EnableBankingTransaction, accountId: string): BankRow | null {
   if (tx.status !== 'BOOK' || !tx.booking_date) return null;
   const size = money(tx.transaction_amount?.amount);
   const currency = tx.transaction_amount?.currency;
-  if (size == null || !currency) return null;
+  if (size == null || size === 0 || !currency) return null;
   const moneyIn = tx.credit_debit_indicator === 'CRDT';
-  const lines = (tx.remittance_information ?? []).filter(
-    (line): line is string => typeof line === 'string' && line.trim() !== '',
-  );
+  const lines = (tx.remittance_information ?? [])
+    .filter((line): line is string => typeof line === 'string' && line.trim() !== '')
+    .map((line) => line.trim().replace(/\s+/g, ' '));
   const counterparty = (moneyIn ? tx.debtor?.name : tx.creditor?.name)?.trim();
   return {
     account_id: accountId,
@@ -70,8 +70,8 @@ export function toBankRow(tx: EnableBankingTransaction, accountId: string): Bank
     purchase_date: purchaseDate(lines),
     amount: moneyIn ? Math.abs(size) : -Math.abs(size),
     currency,
-    merchant: counterparty || lines[0]?.trim() || null,
-    remittance: lines.length ? lines.map((line) => line.trim()).join(' / ') : null,
+    merchant: counterparty || lines[0] || null,
+    remittance: lines.length ? lines.join(' / ') : null,
     balance_after: money(tx.balance_after_transaction?.amount),
     raw: tx,
   };
@@ -84,6 +84,8 @@ export function toBalanceRow(balances: readonly EnableBankingBalance[], accountI
   const available = find('ITAV');
   const bookedAmount = money(booked?.amount);
   const availableAmount = money(available?.amount);
-  if (bookedAmount == null || availableAmount == null || !booked?.currency) return null;
+  if (bookedAmount == null || availableAmount == null || !booked?.currency || available?.currency !== booked.currency) {
+    return null;
+  }
   return { account_id: accountId, booked: bookedAmount, available: availableAmount, currency: booked.currency };
 }

@@ -9,6 +9,7 @@ import {
   getSession,
   type Psu,
 } from '../../lib/enablebanking';
+import { assertConsentLive } from '../../lib/bankingest';
 import { ApiError, sendError, sendFailure } from '../../lib/errors';
 import { buildLogMatcher, LOG_RANGE, LOG_TAB, parseLogRows } from '../../lib/logtab';
 import { getSheetsForUser, listTabs, readRange } from '../../lib/sheets';
@@ -153,16 +154,6 @@ async function fetchUncategorized(
     .sort((a, b) => b.date.localeCompare(a.date));
 
   return { transactions, logTabMissing };
-}
-
-/**
- * Enable Banking sessions cannot be refreshed: an expired consent always means
- * the user must re-run the connect flow. Exported for tests.
- */
-export function assertConsentLive(expiry: string | null | undefined, now: number): void {
-  if (!expiry || new Date(expiry).getTime() <= now) {
-    throw new ApiError(401, 'BANK_TOKEN_EXPIRED', 'Bank consent has expired — reconnect your bank');
-  }
 }
 
 async function storedConsentExpiry(userId: string): Promise<string | null> {

@@ -5,8 +5,10 @@
 -- A transaction is the same one when user, account, entry_reference, booking date,
 -- amount and balance after all match. Balance after is on every Danske row and differs
 -- between the lines of a split payment (which share a reference) and between two
--- identical purchases on one day, so no counter is needed. account_id is the bank's
--- identification hash, which survives a new consent; the consent's account uid doesn't.
+-- identical purchases on one day, so no counter is needed. A bank that leaves balance
+-- after empty would have such rows merged into one: the key relies on it, as Danske
+-- sends it on every row. account_id is the bank's identification hash, which survives
+-- a new consent; the consent's account uid doesn't.
 
 alter table public.bank_transactions add column if not exists balance_after numeric(14, 2);
 alter table public.bank_transactions add column if not exists remittance text;
@@ -17,9 +19,10 @@ create unique index if not exists bank_transactions_dedup_key
 
 -- p_transactions: an array of {account_id, entry_reference, booking_date, purchase_date,
 -- amount, currency, merchant, remittance, balance_after, raw}. p_balances: an array of
--- {account_id, booked, available, currency}, the latest for every account in the
--- consent; balances of accounts no longer in it are dropped. Returns how many
--- transactions were new.
+-- {account_id, booked, available, currency} with every account in the consent, or null
+-- to keep the stored ones (pass null when any account's balances were incomplete);
+-- balances of accounts not in the array are dropped. Returns how many transactions
+-- were new.
 create or replace function public.ingest_bank(p_user uuid, p_transactions jsonb, p_balances jsonb)
 returns integer
 language plpgsql
@@ -54,6 +57,17 @@ begin
 end;
 $$;
 
+-- Whether a transaction belongs before the user's first month: history fetched at the
+-- first connect that no month can take, so it never enters the queue.
+create or replace function public.before_first_month(p_user uuid, p_purchase_date date, p_booking_date date)
+returns boolean
+language sql
+stable
+set search_path = public
+as $$
+  select default_month(p_purchase_date, p_booking_date) < (select min(month) from months where user_id = p_user);
+$$;
+
 -- The queue: stored transactions with no filing, newest first, with the month each
 -- defaults to. Split lines are separate rows with their own id and remittance text.
 create or replace function public.queue_transactions(p_user uuid)
@@ -76,15 +90,34 @@ as $$
   from bank_transactions t
   where t.user_id = p_user
     and not exists (select 1 from filings f where f.transaction_id = t.id and f.user_id = p_user)
+    and before_first_month(p_user, t.purchase_date, t.booking_date) is not true
   order by t.booking_date desc, t.id;
+$$;
+
+-- The queue's length, counted the same way as queue_transactions.
+create or replace function public.unfiled_count(p_user uuid)
+returns integer
+language sql
+stable
+set search_path = public
+as $$
+  select count(*)::integer
+  from bank_transactions t
+  where t.user_id = p_user
+    and not exists (select 1 from filings f where f.transaction_id = t.id and f.user_id = p_user)
+    and before_first_month(p_user, t.purchase_date, t.booking_date) is not true;
 $$;
 
 revoke execute on function
   public.ingest_bank(uuid, jsonb, jsonb),
-  public.queue_transactions(uuid)
+  public.before_first_month(uuid, date, date),
+  public.queue_transactions(uuid),
+  public.unfiled_count(uuid)
 from public, anon, authenticated;
 
 grant execute on function
   public.ingest_bank(uuid, jsonb, jsonb),
-  public.queue_transactions(uuid)
+  public.before_first_month(uuid, date, date),
+  public.queue_transactions(uuid),
+  public.unfiled_count(uuid)
 to service_role;

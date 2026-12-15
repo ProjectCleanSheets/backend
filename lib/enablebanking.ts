@@ -321,3 +321,23 @@ export async function fetchAccountTransactions(
   }
   return transactions;
 }
+
+/**
+ * The account's identification hash: the bank's id for the account, which stays the
+ * same across consents (the account uid changes with each new consent).
+ */
+export async function fetchAccountHash(accountUid: string, psu: Psu = {}): Promise<string> {
+  const data = await get<{ identification_hash?: string | null }>(
+    `/accounts/${encodeURIComponent(accountUid)}/details`, undefined, psuHeaders(psu));
+  if (!data.identification_hash) {
+    throw new EnableBankingError(502, '/accounts/{uid}/details', 'no identification_hash');
+  }
+  return data.identification_hash;
+}
+
+/** The account's balances as the bank sends them (Danske: ITBD and ITAV). */
+export async function fetchAccountBalances(accountUid: string, psu: Psu = {}): Promise<EnableBankingBalance[]> {
+  const data = await get<{ balances?: EnableBankingBalance[] }>(
+    `/accounts/${encodeURIComponent(accountUid)}/balances`, undefined, psuHeaders(psu));
+  return data.balances ?? [];
+}
