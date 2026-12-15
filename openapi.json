@@ -1786,6 +1786,47 @@
         }
       }
     },
+    "/api/auth/bank/banks": {
+      "get": {
+        "tags": ["auth"],
+        "summary": "Banks to pick from in one country",
+        "description": "The banks a person can connect in the country, sorted by name, for the onboarding picker. A test profile gets a fixed list of mock banks. Rewritten to /api/auth/bank?action=banks.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "country", "in": "query", "required": true, "schema": { "type": "string", "pattern": "^[A-Z]{2}$" }, "example": "DK" }
+        ],
+        "responses": {
+          "200": {
+            "description": "The banks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["banks"],
+                  "properties": {
+                    "banks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["name", "country", "logo"],
+                        "properties": {
+                          "name": { "type": "string", "description": "Pass as `bank` to GET /api/auth/bank" },
+                          "country": { "type": "string" },
+                          "logo": { "type": "string", "nullable": true, "description": "Image URL" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Missing or malformed country", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "401": { "description": "Missing or invalid access token", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "502": { "description": "Enable Banking could not be reached", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
     "/api/auth/bank/status": {
       "get": {
         "tags": ["auth"],

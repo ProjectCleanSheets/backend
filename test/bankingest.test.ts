@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { purchaseDate, toBalanceRow, toBankRow, type BankRow } from '../lib/bankrows';
 import type { EnableBankingTransaction } from '../lib/enablebanking';
-import { MOCK_ACCOUNT, mockSnapshot, snapshotOf } from '../lib/bankingest';
+import { MOCK_ACCOUNT, accountCurrency, mockSnapshot, snapshotOf } from '../lib/bankingest';
+import { testBanks } from '../lib/routes/banks';
 import { mockBalances, mockTransactions } from '../lib/mockbank';
 import { openTestDb, type TestDb } from './fixtures/db';
 
@@ -217,5 +218,23 @@ describe('ingest', () => {
 
   test('an unknown user is refused', async () => {
     await t.refused(`select ingest_bank('00000000-0000-0000-0000-000000000000', '[]'::jsonb, null)`, [], /user not found/);
+  });
+});
+
+describe('defaults from the bank', () => {
+  const row = (currency: string) => ({ account_id: 'a', booked: 1, available: 1, currency });
+  test('the currency is the accounts\' one only when they agree', () => {
+    assert.equal(accountCurrency([row('DKK')]), 'DKK');
+    assert.equal(accountCurrency([row('DKK'), row('DKK')]), 'DKK');
+    assert.equal(accountCurrency([row('DKK'), row('EUR')]), null);
+    assert.equal(accountCurrency([]), null);
+    assert.equal(accountCurrency(null), null, 'incomplete balances set nothing');
+    assert.equal(accountCurrency(mockSnapshot(new Date('2027-01-10T12:00:00Z')).balances), 'DKK');
+  });
+
+  test('a test profile picks from a fixed list in the country it asked for', () => {
+    const banks = testBanks('SE');
+    assert.ok(banks.length > 1);
+    assert.ok(banks.every((b) => b.country === 'SE' && b.logo === null));
   });
 });

@@ -15,6 +15,7 @@ import {
   HANDLE_MAX_LENGTH,
   mintPendingGrant,
 } from '../../lib/pendinggrants';
+import { banksRoute } from '../../lib/routes/banks';
 import { getSupabase } from '../../lib/supabase';
 import { requestNow } from '../../lib/testworld';
 import { toWholeSecondISO } from '../../lib/time';
@@ -65,6 +66,7 @@ const startQuerySchema = z.object({
 });
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (req.query.action === 'banks') return banksRoute(req, res);
   try {
     if (req.method === 'GET' && req.query.action === 'callback') {
       return await handleCallback(req, res);

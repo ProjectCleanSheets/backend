@@ -129,6 +129,15 @@ async function realSnapshot(userId: string, now: Date, psu: Psu): Promise<BankSn
  * against the test clock) and stores what is new. Returns how many transactions were
  * new and how many bank rows couldn't be read.
  */
+/**
+ * The account's currency when every stored balance agrees on one, else null: the
+ * default a user's currency takes until they pick one.
+ */
+export function accountCurrency(balances: BalanceRow[] | null): string | null {
+  const currencies = new Set((balances ?? []).map((b) => b.currency));
+  return currencies.size === 1 ? [...currencies][0] : null;
+}
+
 export async function ingestForUser(
   user: { userId: string; provider: AuthProvider },
   now: Date,
@@ -155,6 +164,16 @@ export async function ingestForUser(
   });
   if (error) {
     throw new ApiError(500, 'SUPABASE_ERROR', 'Could not store bank transactions');
+  }
+  const currency = accountCurrency(snapshot.balances);
+  if (currency) {
+    // Only fills an unset currency: one the user picked is never overwritten.
+    const { error: currencyError } = await getSupabase()
+      .from('users')
+      .update({ currency })
+      .eq('id', user.userId)
+      .is('currency', null);
+    if (currencyError) console.error('bank ingest: setting the default currency failed:', currencyError.message);
   }
   return { added: data as number, skipped: snapshot.skipped };
 }
