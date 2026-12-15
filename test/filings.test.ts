@@ -23,8 +23,10 @@ async function setup(subject: string) {
   const category = async (kind: string, name: string) =>
     (await t.one<{ id: string }>(`select create_category($1, $2, $3) as id`,
       [user, sections.find((s) => s.kind === kind)!.id, name])).id;
-  const start = async (month: string, opening?: number) =>
-    (await t.one<{ id: string }>(`select start_month($1, $2, $3) as id`, [user, month, opening ?? null])).id;
+  const start = async (month: string, opening?: number) => {
+    await t.pg.query(`select start_month($1, $2, $3)`, [user, month, opening ?? null]);
+    return month;
+  };
   const transaction = async (amount: number, booking = '2027-01-10', merchant = 'Shop', remittance: string | null = null) =>
     (await t.one<{ id: string }>(
       `insert into bank_transactions (user_id, account_id, booking_date, amount, currency, merchant, remittance, raw)
@@ -36,12 +38,20 @@ async function setup(subject: string) {
   const undo = (tx: string) => t.pg.query(`select undo_filing($1, $2)`, [user, tx]);
   const refused = (fn: string, tx: string, month: string, parts: unknown, why: RegExp) =>
     t.refused(`select ${fn}($1, $2, $3, $4::jsonb)`, [user, tx, month, JSON.stringify(parts)], why);
+  const code = async (fn: string, tx: string, month: string, parts: unknown) => {
+    try {
+      await t.pg.query(`select ${fn}($1, $2, $3, $4::jsonb)`, [user, tx, month, JSON.stringify(parts)]);
+    } catch (error) {
+      return (error as { code?: string }).code;
+    }
+    return 'ok';
+  };
   const summary = async (month: string) =>
     (await t.rows<Record<string, string>>(`select * from month_summaries($1)`, [user]))
       .find((s) => (s.month as unknown as Date).toISOString().startsWith(month))!;
   const queued = async () =>
     (await t.rows<{ id: string }>(`select id from queue_transactions($1)`, [user])).map((r) => r.id);
-  return { user, category, start, transaction, file, refile, undo, refused, summary, queued };
+  return { user, category, start, transaction, file, refile, undo, refused, code, summary, queued };
 }
 
 describe('filing', () => {
@@ -87,12 +97,54 @@ describe('filing', () => {
     const gym = await u.category('expenses', 'Gym');
     const jan = await u.start('2027-01-01');
     const tx = await u.transaction(-50);
-    await t.refused(`select file_transaction($1, $2, '00000000-0000-0000-0000-000000000000', $3::jsonb)`,
-      [u.user, tx, JSON.stringify([{ category_id: food, amount: -50 }])], /start that month first/);
+    await u.refused('file_transaction', tx, '2027-03-01', [{ category_id: food, amount: -50 }], /start that month first/);
     await u.file(tx, jan, [{ category_id: food, amount: -50 }]);
     await u.refused('file_transaction', tx, jan, [{ category_id: food, amount: -50 }], /already filed/);
     await t.pg.query(`select archive_category($1, $2)`, [u.user, gym]);
     await u.refused('file_transaction', await u.transaction(-20), jan, [{ category_id: gym, amount: -20 }], /archived category/);
+  });
+});
+
+describe('filing, more', () => {
+  test('the app can tell the refusals apart by code', async () => {
+    const u = await setup('file-codes');
+    const food = await u.category('expenses', 'Food');
+    const jan = await u.start('2027-01-01');
+    const tx = await u.transaction(-50);
+    const part = [{ category_id: food, amount: -50 }];
+    assert.equal(await u.code('file_transaction', tx, '2027-02-01', part), '55000', 'month not started');
+    assert.equal(await u.code('refile_transaction', tx, jan, part), '23505', 'not filed yet');
+    assert.equal(await u.code('file_transaction', tx, jan, part), 'ok');
+    assert.equal(await u.code('file_transaction', tx, jan, part), '23505', 'filed by another device first');
+    assert.equal(await u.code('file_transaction', '00000000-0000-0000-0000-000000000000', jan, part), 'P0002');
+    const other = await u.transaction(-5);
+    assert.equal(await u.code('file_transaction', other, jan, [{ amount: -5 }]), '22023');
+    assert.equal(await u.code('file_transaction', other, jan, [1]), '22023');
+    assert.equal(await u.code('file_transaction', other, jan, [{ category_id: food, amount: '-5' }]), '22023');
+    assert.equal(await u.code('file_transaction', other, jan, [{ category_id: 'not-a-uuid', amount: -5 }]), '22P02');
+    await u.refused('file_transaction', other, jan, [{ amount: -5 }], /category_id and a numeric amount/);
+  });
+
+  test('filing into a closed month moves the next carry-in', async () => {
+    const u = await setup('file-closed');
+    const food = await u.category('expenses', 'Food');
+    const dec = await u.start('2026-12-01', 1000);
+    await u.start('2027-01-01');
+    await u.file(await u.transaction(-75, '2027-01-02'), dec, [{ category_id: food, amount: -75 }]);
+    assert.equal((await u.summary('2027-01')).carry_in, '925.00');
+  });
+
+  test('a refund can be split; money out into Income lowers income', async () => {
+    const u = await setup('file-income');
+    const clothes = await u.category('expenses', 'Clothes');
+    const shoes = await u.category('expenses', 'Shoes');
+    const salary = await u.category('income', 'Salary');
+    const jan = await u.start('2027-01-01');
+    await u.file(await u.transaction(300), jan, [{ category_id: clothes, amount: 200 }, { category_id: shoes, amount: 100 }]);
+    await u.file(await u.transaction(20000), jan, [{ category_id: salary, amount: 20000 }]);
+    await u.file(await u.transaction(-40), jan, [{ category_id: salary, amount: -40 }]);
+    const s = await u.summary('2027-01');
+    assert.deepEqual([s.income, s.spent_expenses], ['19960.00', '-300.00']);
   });
 });
 
@@ -128,6 +180,18 @@ describe('re-filing', () => {
     await u.refile(b, jan, [{ category_id: gym, amount: -100 }]);
     await u.refile(a, jan, [{ category_id: gym, amount: -250 }, { category_id: food, amount: -50 }]);
     await u.refused('refile_transaction', a, feb, [{ category_id: gym, amount: -300 }], /archived category/);
+  });
+
+  test("an archived category's only filing in a month can still be changed there", async () => {
+    const u = await setup('refile-lone-archived');
+    const gym = await u.category('expenses', 'Gym');
+    const food = await u.category('expenses', 'Food');
+    const jan = await u.start('2027-01-01');
+    const tx = await u.transaction(-300);
+    await u.file(tx, jan, [{ category_id: gym, amount: -300 }]);
+    await t.pg.query(`select archive_category($1, $2)`, [u.user, gym]);
+    await u.refile(tx, jan, [{ category_id: gym, amount: -300 }]);
+    await u.refile(tx, jan, [{ category_id: gym, amount: -250 }, { category_id: food, amount: -50 }]);
   });
 
   test('a transaction that is not filed cannot be re-filed', async () => {
@@ -181,6 +245,12 @@ describe('filed lists', () => {
     assert.deepEqual((await list(null, 'el', null)).map((r) => r.transaction_id), [flat]);
     assert.deepEqual((await list(null, 'FOOD', null)).map((r) => r.transaction_id), [rema, netto]);
     assert.deepEqual((await list(null, '%', null)).map((r) => r.transaction_id), [], 'no wildcards');
+
+    await u.refile(netto, dec, [{ category_id: food, amount: -142.50 }]);
+    assert.equal((await list(null, null, 1))[0].transaction_id, netto, 'a change files it again, so it comes first');
+    const row = (await list(dec, null, null))[0] as Row & Record<string, unknown>;
+    assert.equal(row.month_status, 'closed');
+    assert.equal((row.parts[0] as unknown as { archived: boolean }).archived, false);
   });
 });
 
@@ -195,7 +265,8 @@ describe("another user's", () => {
     const aTx = await a.transaction(-10);
     const bTx = await b.transaction(-10);
     await a.refused('file_transaction', bTx, aJan, [{ category_id: aFood, amount: -10 }], /transaction not found/);
-    await a.refused('file_transaction', aTx, bJan, [{ category_id: aFood, amount: -10 }], /start that month first/);
+    await b.start('2027-02-01');
+    await a.refused('file_transaction', aTx, '2027-02-01', [{ category_id: aFood, amount: -10 }], /start that month first/);
     await a.refused('file_transaction', aTx, aJan, [{ category_id: bFood, amount: -10 }], /category not found/);
     await b.file(bTx, bJan, [{ category_id: bFood, amount: -10 }]);
     await t.refused(`select undo_filing($1, $2)`, [a.user, bTx], /filing not found/);
