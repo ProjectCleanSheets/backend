@@ -1,7 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { requireUser } from '../auth';
-import { call, camel, danishMonth, moneySchema, monthSchema, parse } from '../budgetdb';
+import { call, camel, latestStartable, moneySchema, monthSchema, nextMonth, parse, requireBudgetUser } from '../budgetdb';
 import { ApiError, sendError, sendFailure } from '../errors';
 import { requestNow } from '../testworld';
 
@@ -17,24 +16,31 @@ async function overview(userId: string) {
     call<number>('unfiled_count', { p_user: userId }),
     call<number>('still_reserved', { p_user: userId }),
   ]);
-  return { months: months.map(camel), inQueue, stillReserved };
+  const latest = months.at(-1)?.month as string | undefined;
+  return {
+    months: months.map(camel),
+    nextMonth: latest ? nextMonth(latest) : null,
+    unfiled: inQueue,
+    stillReserved,
+  };
 }
 
 /**
- * GET — every month with its totals, newest last; how many transactions wait in the
- * queue; and how much the bank still has reserved.
+ * GET — every month with its totals, oldest first; the month to start next; how many
+ * transactions wait in the queue and how much the bank still has reserved, both as of
+ * the last queue fetch.
  * POST {month, opening?} — starts a month (the first one takes the opening amount).
  * PATCH {opening} — changes the first month's opening amount.
  * Each answers with the GET body.
  */
 export async function monthsRoute(req: VercelRequest, res: VercelResponse): Promise<void> {
   try {
-    const user = await requireUser(req, res);
+    const user = await requireBudgetUser(req, res);
     if (!user) return;
     if (req.method === 'POST') {
       const body = parse(startSchema, req.body);
-      if (body.month > danishMonth(requestNow(req))) {
-        throw new ApiError(400, 'INVALID_REQUEST', "That month hasn't begun yet");
+      if (body.month > latestStartable(requestNow(req))) {
+        throw new ApiError(400, 'INVALID_REQUEST', "That month can't be started yet");
       }
       await call('start_month', { p_user: user.userId, p_month: body.month, p_opening: body.opening ?? null });
     } else if (req.method === 'PATCH') {

@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { requireUser } from '../auth';
-import { call, camel, idSchema, moneySchema, monthSchema, parse } from '../budgetdb';
+import { call, camel, idSchema, moneySchema, monthSchema, parse, requireBudgetUser } from '../budgetdb';
+import { toWholeSecondISO } from '../time';
 import { sendError, sendFailure } from '../errors';
 
 // Filing a transaction (with splits), changing a filing, undoing it, and the list of
@@ -29,7 +29,7 @@ const listSchema = z.object({
  */
 export async function filingsRoute(req: VercelRequest, res: VercelResponse): Promise<void> {
   try {
-    const user = await requireUser(req, res);
+    const user = await requireBudgetUser(req, res);
     if (!user) return;
     const p_user = user.userId;
     switch (req.method) {
@@ -41,6 +41,7 @@ export async function filingsRoute(req: VercelRequest, res: VercelResponse): Pro
         return void res.status(200).json({
           filings: rows.map((row) => ({
             ...camel(row),
+            filedAt: toWholeSecondISO(row.filed_at as string),
             parts: (row.parts as Record<string, unknown>[]).map(camel),
           })),
         });

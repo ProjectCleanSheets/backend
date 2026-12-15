@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { apiErrorFor, camel, danishMonth, moneySchema, monthSchema, parse } from '../lib/budgetdb';
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { apiErrorFor, camel, latestStartable, moneySchema, monthSchema, nextMonth, parse, requireBudgetUser } from '../lib/budgetdb';
+import { perCategory } from '../lib/routes/budgets';
 import { ApiError } from '../lib/errors';
 
 describe('amounts', () => {
@@ -26,10 +28,17 @@ describe('months', () => {
     }
   });
 
-  test('the month a moment falls in is Denmark’s', () => {
-    assert.equal(danishMonth(new Date('2026-12-31T23:30:00Z')), '2027-01-01');
-    assert.equal(danishMonth(new Date('2027-06-30T21:59:00Z')), '2027-06-01');
-    assert.equal(danishMonth(new Date('2027-06-30T22:00:00Z')), '2027-07-01');
+  test('the current month can be started, and from the 25th in Denmark the next one too', () => {
+    assert.equal(latestStartable(new Date('2027-01-10T12:00:00Z')), '2027-01-01');
+    assert.equal(latestStartable(new Date('2027-01-24T22:59:00Z')), '2027-01-01', '23:59 on the 24th in Denmark');
+    assert.equal(latestStartable(new Date('2027-01-24T23:00:00Z')), '2027-02-01', 'midnight on the 25th');
+    assert.equal(latestStartable(new Date('2026-12-26T12:00:00Z')), '2027-01-01', 'across the year');
+    assert.equal(latestStartable(new Date('2026-12-31T23:30:00Z')), '2027-01-01', 'already January in Denmark');
+  });
+
+  test('the next month rolls over the year', () => {
+    assert.equal(nextMonth('2026-12-01'), '2027-01-01');
+    assert.equal(nextMonth('2027-01-01'), '2027-02-01');
   });
 });
 
@@ -56,6 +65,23 @@ describe('database refusals', () => {
   });
 });
 
+describe('budgets per category', () => {
+  test('budget, spent and remaining; refunds lower spent; filings without a budget show', () => {
+    const rows = perCategory(
+      [{ category_id: 'food', amount: '3000.00', confirmed: true }, { category_id: 'gym', amount: 300, confirmed: false }],
+      [
+        { category_id: 'food', amount: -142.5 }, { category_id: 'food', amount: -89.95 }, { category_id: 'food', amount: 20 },
+        { category_id: 'fun', amount: -0.1 }, { category_id: 'fun', amount: -0.2 },
+      ],
+    );
+    assert.deepEqual(rows, [
+      { categoryId: 'food', budget: 3000, confirmed: true, spent: 212.45, remaining: 2787.55 },
+      { categoryId: 'gym', budget: 300, confirmed: false, spent: 0, remaining: 300 },
+      { categoryId: 'fun', budget: null, confirmed: null, spent: 0.3, remaining: null },
+    ]);
+  });
+});
+
 describe('requests', () => {
   test('a bad body names the field', () => {
     assert.throws(() => parse(monthSchema, '2027-01-05'), (err: unknown) =>
@@ -64,5 +90,22 @@ describe('requests', () => {
 
   test('rows come back in camelCase', () => {
     assert.deepEqual(camel({ carry_in: 1, in_queue: 2, month: 'x' }), { carryIn: 1, inQueue: 2, month: 'x' });
+  });
+});
+
+describe('outside the test world', () => {
+  test('the budget routes answer 404 before looking at the caller', async () => {
+    const saved = process.env.TEST_WORLD;
+    delete process.env.TEST_WORLD;
+    try {
+      let status = 0;
+      let body: unknown;
+      const res = { status: (s: number) => ({ json: (b: unknown) => { status = s; body = b; } }) } as unknown as VercelResponse;
+      const req = { headers: { authorization: 'Bearer anything' } } as unknown as VercelRequest;
+      assert.equal(await requireBudgetUser(req, res), null);
+      assert.deepEqual([status, body], [404, { code: 'INVALID_REQUEST', message: 'Not available yet' }]);
+    } finally {
+      if (saved !== undefined) process.env.TEST_WORLD = saved;
+    }
   });
 });

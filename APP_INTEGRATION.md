@@ -273,32 +273,39 @@ endpoints (§4).
 
 **Budget API (our own database; replaces the sheet endpoints)**
 
-Months are given as their first day (`2027-01-01`). Amounts are numbers or decimal
-strings with at most two decimals; money out is negative. Each write answers with the
-fresh list (filings answer 204).
+Test world only until the real-bank trial: elsewhere these answer 404. Months are given
+as their first day (`2027-01-01`). Amounts are numbers or decimal strings with at most
+two decimals; money out is negative. Each write answers with the fresh list (filings
+answer 204).
 
-- `GET  /api/months` — every month with carry-in, income, spent per section, leftover,
-  budgeted, unconfirmed budgets, `available` (the pot still to distribute) and its
-  queue count; plus `inQueue` (all unfiled) and `stillReserved` (booked − available at
-  the bank; null until known). The budget screen explains any gap between leftover and
-  the bank as "still in the queue" plus "still reserved".
+- `GET  /api/months` — every month (oldest first) with carry-in, income, spent per
+  section, leftover, budgeted, unconfirmed budgets, `available` (the pot still to
+  distribute) and its own queue count; plus `nextMonth` (offer "Start <month>"),
+  `unfiled` (all unfiled) and `stillReserved` (booked − available at the bank; null
+  until known). `unfiled` and `stillReserved` are as of the last `GET /api/queue`, so
+  fetch the queue first. The budget screen explains any gap between leftover and the
+  bank as "still in the queue" plus "still reserved".
 - `POST /api/months` `{ month, opening? }` — start the next month: closes the latest
-  and copies its budgets as unconfirmed. The first month takes `opening`. A month that
-  hasn't begun is refused (400); a month that isn't the next one is refused (409).
-  There is no separate "close".
+  and copies its budgets as unconfirmed. Startable: the current month, and from the
+  25th the next one. The first month takes `opening`; later months refuse it. Every
+  refusal is 400 with the reason. There is no separate "close".
 - `PATCH /api/months` `{ opening }` — change the first month's opening amount.
 - `GET  /api/categories` — the five sections in order, each with its categories
-  (archived ones flagged). `POST` `{ sectionId, name }` creates; `PATCH`
-  `{ id, name?, sectionId? }` renames and/or moves; `PUT` `{ sectionId, ids }` orders
-  a section (all its live categories); `DELETE ?id=` archives. A name already live
-  in the section (any case) is 409.
-- `GET  /api/budgets?month=` — that month's budgets. `PATCH` `{ month, categoryId,
-  amount? }` sets and confirms, or without `amount` confirms the copied one.
+  (archived ones flagged). `POST` `{ sectionId, name }` creates; `PATCH` `{ id, name }`
+  renames or `{ id, sectionId }` moves (one at a time); `PUT` `{ sectionId, ids }`
+  orders a section (all its live categories); `DELETE ?id=` archives. A name already
+  live in the section (any case) is 409.
+- `GET  /api/budgets?month=` — per category with a budget or a filing that month:
+  `budget`, `confirmed`, `spent` (money out as positive; refunds lower it) and
+  `remaining`. `PATCH` `{ month, categoryId, amount? }` sets and confirms, or without
+  `amount` confirms the copied one.
 - `GET  /api/queue` — fetches the bank (the mock bank for test profiles), stores what
   is new, and returns the unfiled transactions newest first, each with our `id`,
   `defaultMonth`, `purchaseDate`, `merchant` (may be null) and `remittance` text.
-  Split lines of one payment are separate rows. The first-3-days month switch is the
-  app's, starting from `defaultMonth`.
+  Split lines of one payment are separate rows. When the bank can't be fetched the
+  stored queue still comes back, with `refreshError` (`BANK_TOKEN_EXPIRED`: offer to
+  reconnect; otherwise the bank is down), so filing never waits on the bank. The
+  first-3-days month switch is the app's, starting from `defaultMonth`.
 - `POST /api/filings` `{ transactionId, month, parts: [{ categoryId, amount }] }` —
   file it; several parts make a split. Parts carry the transaction's sign (a refund
   into an expense category is positive) and add up to its amount exactly.

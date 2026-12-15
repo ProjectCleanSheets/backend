@@ -310,6 +310,11 @@ export async function signInTestProfile(profile: TestProfile, now: Date): Promis
   if (error) {
     throw new Error(`test profile setup failed: ${error.message}`);
   }
+  // Every user has the five sections; a reset profile gets them back at once.
+  const sections = await getSupabase().rpc('ensure_sections', { p_user: userId });
+  if (sections.error) {
+    throw new Error(`test profile setup failed: ${sections.error.message}`);
+  }
   return { userId, provider: 'test' };
 }
 

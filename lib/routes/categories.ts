@@ -1,7 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { requireUser } from '../auth';
-import { apiErrorFor, call, idSchema, nameSchema, parse } from '../budgetdb';
+import { apiErrorFor, call, idSchema, nameSchema, parse, requireBudgetUser } from '../budgetdb';
 import { sendError, sendFailure } from '../errors';
 import { getSupabase } from '../supabase';
 
@@ -11,7 +10,7 @@ import { getSupabase } from '../supabase';
 const createSchema = z.object({ sectionId: idSchema, name: nameSchema });
 const changeSchema = z
   .object({ id: idSchema, name: nameSchema.optional(), sectionId: idSchema.optional() })
-  .refine((b) => b.name !== undefined || b.sectionId !== undefined, 'give a name or a sectionId');
+  .refine((b) => (b.name === undefined) !== (b.sectionId === undefined), 'give a name or a sectionId, not both');
 const reorderSchema = z.object({ sectionId: idSchema, ids: z.array(idSchema).max(500) });
 const archiveSchema = z.object({ id: idSchema });
 
@@ -40,14 +39,14 @@ async function list(userId: string) {
  * GET — the five sections in order, each with its categories in order (archived ones
  * included and flagged).
  * POST {sectionId, name} — creates a category at the end of its section.
- * PATCH {id, name?, sectionId?} — renames it and/or moves it to another section.
+ * PATCH {id, name} renames it; PATCH {id, sectionId} moves it to another section.
  * PUT {sectionId, ids} — orders the section's live categories (all of them).
  * DELETE ?id= — archives it; past months keep it.
  * Each answers with the GET body.
  */
 export async function categoriesRoute(req: VercelRequest, res: VercelResponse): Promise<void> {
   try {
-    const user = await requireUser(req, res);
+    const user = await requireBudgetUser(req, res);
     if (!user) return;
     const p_user = user.userId;
     switch (req.method) {
@@ -61,8 +60,9 @@ export async function categoriesRoute(req: VercelRequest, res: VercelResponse): 
       }
       case 'PATCH': {
         const body = parse(changeSchema, req.body);
-        if (body.name !== undefined) await call('rename_category', { p_user, p_category: body.id, p_name: body.name });
-        if (body.sectionId !== undefined) {
+        if (body.name !== undefined) {
+          await call('rename_category', { p_user, p_category: body.id, p_name: body.name });
+        } else {
           await call('move_category', { p_user, p_category: body.id, p_section: body.sectionId });
         }
         break;
