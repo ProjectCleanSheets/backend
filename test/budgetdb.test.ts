@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { apiErrorFor, camel, latestStartable, moneySchema, monthSchema, nextMonth, parse, requireBudgetUser } from '../lib/budgetdb';
 import { perCategory } from '../lib/routes/budgets';
+import { queueRefreshError } from '../lib/routes/queue';
 import { ApiError } from '../lib/errors';
 
 describe('amounts', () => {
@@ -107,5 +108,13 @@ describe('outside the test world', () => {
     } finally {
       if (saved !== undefined) process.env.TEST_WORLD = saved;
     }
+  });
+});
+
+describe('a failed bank fetch', () => {
+  test('a lapsed consent says so; anything else reads as the bank being unreachable', () => {
+    assert.equal(queueRefreshError(new ApiError(401, 'BANK_TOKEN_EXPIRED', 'reconnect')).code, 'BANK_TOKEN_EXPIRED');
+    assert.equal(queueRefreshError(new ApiError(502, 'SUPABASE_ERROR', 'down')).code, 'SUPABASE_ERROR');
+    assert.equal(queueRefreshError(new TypeError('fetch failed')).code, 'SUPABASE_ERROR');
   });
 });

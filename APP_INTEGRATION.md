@@ -280,7 +280,8 @@ answer 204).
 
 - `GET  /api/months` — every month (oldest first) with carry-in, income, spent per
   section, leftover, budgeted, unconfirmed budgets, `available` (the pot still to
-  distribute) and its own queue count; plus `nextMonth` (offer "Start <month>"),
+  distribute) and its own queue count; plus `nextMonth` and `canStartNext` (show
+  "Start <month>" when true),
   `unfiled` (all unfiled) and `stillReserved` (booked − available at the bank; null
   until known). `unfiled` and `stillReserved` are as of the last `GET /api/queue`, so
   fetch the queue first. The budget screen explains any gap between leftover and the
@@ -297,14 +298,15 @@ answer 204).
   live in the section (any case) is 409.
 - `GET  /api/budgets?month=` — per category with a budget or a filing that month:
   `budget`, `confirmed`, `spent` (money out as positive; refunds lower it) and
-  `remaining`. `PATCH` `{ month, categoryId, amount? }` sets and confirms, or without
+  `remaining`. For an Income category `spent` is money in as a negative number (show
+  it as received). `PATCH` `{ month, categoryId, amount? }` sets and confirms, or without
   `amount` confirms the copied one.
 - `GET  /api/queue` — fetches the bank (the mock bank for test profiles), stores what
   is new, and returns the unfiled transactions newest first, each with our `id`,
   `defaultMonth`, `purchaseDate`, `merchant` (may be null) and `remittance` text.
   Split lines of one payment are separate rows. When the bank can't be fetched the
   stored queue still comes back, with `refreshError` (`BANK_TOKEN_EXPIRED`: offer to
-  reconnect; otherwise the bank is down), so filing never waits on the bank. The
+  reconnect; `SUPABASE_ERROR`: the bank couldn't be reached), so filing never waits on the bank. The
   first-3-days month switch is the app's, starting from `defaultMonth`.
 - `POST /api/filings` `{ transactionId, month, parts: [{ categoryId, amount }] }` —
   file it; several parts make a split. Parts carry the transaction's sign (a refund

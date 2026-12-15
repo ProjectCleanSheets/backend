@@ -10,16 +10,18 @@ import { requestNow } from '../testworld';
 const startSchema = z.object({ month: monthSchema, opening: moneySchema.optional() });
 const openingSchema = z.object({ opening: moneySchema });
 
-async function overview(userId: string) {
+async function overview(userId: string, now: Date) {
   const [months, inQueue, stillReserved] = await Promise.all([
     call<Record<string, unknown>[]>('month_summaries', { p_user: userId }),
     call<number>('unfiled_count', { p_user: userId }),
     call<number>('still_reserved', { p_user: userId }),
   ]);
   const latest = months.at(-1)?.month as string | undefined;
+  const next = latest ? nextMonth(latest) : null;
   return {
     months: months.map(camel),
-    nextMonth: latest ? nextMonth(latest) : null,
+    nextMonth: next,
+    canStartNext: next !== null && next <= latestStartable(now),
     unfiled: inQueue,
     stillReserved,
   };
@@ -49,7 +51,7 @@ export async function monthsRoute(req: VercelRequest, res: VercelResponse): Prom
     } else if (req.method !== 'GET') {
       return sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method');
     }
-    res.status(200).json(await overview(user.userId));
+    res.status(200).json(await overview(user.userId, requestNow(req)));
   } catch (err) {
     sendFailure(res, err, 'months', 'Could not load the months');
   }

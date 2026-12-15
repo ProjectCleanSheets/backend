@@ -12,6 +12,12 @@ import { requestNow } from '../testworld';
  * queue still comes back, with `refreshError` saying why, so filing never waits on
  * the bank.
  */
+export function queueRefreshError(err: unknown): { code: 'BANK_TOKEN_EXPIRED' | 'SUPABASE_ERROR'; message: string } {
+  if (err instanceof ApiError && err.code === 'BANK_TOKEN_EXPIRED') return { code: err.code, message: err.message };
+  console.error('queue: bank fetch failed:', err instanceof Error ? err.message : 'unknown error');
+  return { code: 'SUPABASE_ERROR', message: "Couldn't reach the bank — showing what was fetched before" };
+}
+
 export async function queueRoute(req: VercelRequest, res: VercelResponse): Promise<void> {
   try {
     const user = await requireBudgetUser(req, res);
@@ -21,8 +27,9 @@ export async function queueRoute(req: VercelRequest, res: VercelResponse): Promi
     try {
       await ingestForUser(user, requestNow(req), psuOf(req));
     } catch (err) {
-      if (!(err instanceof ApiError) || (err.code !== 'BANK_TOKEN_EXPIRED' && err.status !== 502)) throw err;
-      refreshError = { code: err.code, message: err.message };
+      // Any failed fetch (a lapsed consent, the bank down or timing out, a rejected
+      // credential) still answers with what is stored.
+      refreshError = queueRefreshError(err);
     }
     const rows = await call<Record<string, unknown>[]>('queue_transactions', { p_user: user.userId });
     res.status(200).json({ transactions: rows.map(camel), refreshError });

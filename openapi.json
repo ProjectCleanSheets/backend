@@ -941,7 +941,8 @@
           "months",
           "nextMonth",
           "unfiled",
-          "stillReserved"
+          "stillReserved",
+          "canStartNext"
         ],
         "properties": {
           "months": {
@@ -965,6 +966,10 @@
             "type": "number",
             "nullable": true,
             "description": "Booked − available balance at the bank, as of the last queue fetch: money reserved but not booked. Null before the currency is set or balances are fetched"
+          },
+          "canStartNext": {
+            "type": "boolean",
+            "description": "Whether nextMonth can be started now: from the 25th (Danish time, test clock aware), or when it is already the current month"
           }
         }
       },
@@ -1268,12 +1273,20 @@
             "description": "Set when the bank could not be fetched (BANK_TOKEN_EXPIRED: reconnect; SUPABASE_ERROR: the bank is down). The stored queue is still returned",
             "properties": {
               "code": {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "BANK_TOKEN_EXPIRED",
+                  "SUPABASE_ERROR"
+                ]
               },
               "message": {
                 "type": "string"
               }
-            }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
           }
         }
       },
@@ -1479,7 +1492,7 @@
           },
           "spent": {
             "type": "number",
-            "description": "Money out as a positive number (refunds lower it); for Income, money in as a negative"
+            "description": "Money out as a positive number (refunds lower it). For an Income category it is money in as a negative number, so show its absolute value as \"received\""
           },
           "remaining": {
             "type": "number",
