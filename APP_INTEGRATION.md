@@ -252,8 +252,9 @@ endpoints (§4).
 - `GET  /api/auth/bank/status` — bank consent health.
 
 **Config**
-- `GET  /api/user/config` — current `{ sheetId, columnMapping }` (null until set).
-- `POST /api/user/config` — set `sheetId` and/or `columnMapping`.
+- `GET  /api/user/config` — current `{ currency, sheetId, columnMapping }` (each null until set).
+- `POST /api/user/config` — set `currency` (three letters, e.g. `DKK`; onboarding sets it),
+  `sheetId` and/or `columnMapping` (the sheet fields go with the sheet in phase 7).
 
 **Sheet data**
 - `GET  /api/sheet/list` — the connected Google account's spreadsheets
