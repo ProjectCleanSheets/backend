@@ -302,11 +302,18 @@ export async function signInTestProfile(profile: TestProfile, now: Date): Promis
       column_mapping: TEST_COLUMN_MAPPING,
       bank_access_token: encryptToken('mock-bank'),
       bank_token_expiry: testConsentExpiry(now),
+      // The mock bank's currency, so "still reserved" adds up its balances.
+      currency: 'DKK',
       updated_at: new Date().toISOString(),
     })
     .eq('id', userId);
   if (error) {
     throw new Error(`test profile setup failed: ${error.message}`);
+  }
+  // Every user has the five sections; a reset profile gets them back at once.
+  const sections = await getSupabase().rpc('ensure_sections', { p_user: userId });
+  if (sections.error) {
+    throw new Error(`test profile setup failed: ${sections.error.message}`);
   }
   return { userId, provider: 'test' };
 }

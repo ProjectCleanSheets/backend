@@ -271,7 +271,56 @@ endpoints (§4).
   `{ month?, dryRun?, approve?: [cell] }`. Always send `dryRun: true` first and
   show its summary; send the cells of the `proposals` the user approved in `approve`.
 
-**Transactions & saving**
+**Budget API (our own database; replaces the sheet endpoints)**
+
+Test world only until the real-bank trial: elsewhere these answer 404. Months are given
+as their first day (`2027-01-01`). Amounts are numbers or decimal strings with at most
+two decimals; money out is negative. Each write answers with the fresh list (filings
+answer 204).
+
+- `GET  /api/months` — every month (oldest first) with carry-in, income, spent per
+  section, leftover, budgeted, unconfirmed budgets, `available` (the pot still to
+  distribute) and its own queue count; plus `nextMonth` and `canStartNext` (show
+  "Start <month>" when true),
+  `unfiled` (all unfiled) and `stillReserved` (booked − available at the bank; null
+  until known). `unfiled` and `stillReserved` are as of the last `GET /api/queue`, so
+  fetch the queue first. The budget screen explains any gap between leftover and the
+  bank as "still in the queue" plus "still reserved".
+- `POST /api/months` `{ month, opening? }` — start the next month: closes the latest
+  and copies its budgets as unconfirmed. Startable: the current month, and from the
+  25th the next one. The first month takes `opening`; later months refuse it. Every
+  refusal is 400 with the reason. There is no separate "close".
+- `PATCH /api/months` `{ opening }` — change the first month's opening amount.
+- `GET  /api/categories` — the five sections in order, each with its categories
+  (archived ones flagged). `POST` `{ sectionId, name }` creates; `PATCH` `{ id, name }`
+  renames or `{ id, sectionId }` moves (one at a time); `PUT` `{ sectionId, ids }`
+  orders a section (all its live categories); `DELETE ?id=` archives. A name already
+  live in the section (any case) is 409.
+- `GET  /api/budgets?month=` — per category with a budget or a filing that month:
+  `budget`, `confirmed`, `spent` (money out as positive; refunds lower it) and
+  `remaining`. For an Income category `spent` is money in as a negative number (show
+  it as received). `PATCH` `{ month, categoryId, amount? }` sets and confirms, or without
+  `amount` confirms the copied one.
+- `GET  /api/queue` — fetches the bank (the mock bank for test profiles), stores what
+  is new, and returns the unfiled transactions newest first, each with our `id`,
+  `defaultMonth`, `purchaseDate`, `merchant` (may be null) and `remittance` text.
+  Split lines of one payment are separate rows. When the bank can't be fetched the
+  stored queue still comes back, with `refreshError` (`BANK_TOKEN_EXPIRED`: offer to
+  reconnect; `SUPABASE_ERROR`: the bank couldn't be reached), so filing never waits on the bank. The
+  first-3-days month switch is the app's, starting from `defaultMonth`.
+- `POST /api/filings` `{ transactionId, month, parts: [{ categoryId, amount }] }` —
+  file it; several parts make a split. Parts carry the transaction's sign (a refund
+  into an expense category is positive) and add up to its amount exactly.
+  `PUT` with the same body changes a filing (month, categories, split at once).
+  `DELETE ?transactionId=` undoes it (back to the queue). `GET ?month=&search=&limit=`
+  lists filings newest first with their parts (Settings: `limit=30`).
+
+Refusals the app acts on (all `INVALID_REQUEST`): **409 "start that month first"** —
+offer to start the month; **409 "already filed" / "not filed"** — another device was
+first: refresh; **404** — the transaction, category or filing is gone: refresh;
+**400** — the message names the rule (wrong sign, doesn't add up, archived category).
+
+**Transactions & saving (sheet; removed in phase 7)**
 - `GET  /api/transactions` — the bank transaction queue (see product rule below).
 - `POST /api/sheet/save` — categorize a transaction into the sheet. Body:
   `{ tab?, section, category, amount, transactionId, date (YYYY-MM-DD), status: "booked"|"pending" }`.

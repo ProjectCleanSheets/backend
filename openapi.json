@@ -851,6 +851,655 @@
             }
           }
         }
+      },
+      "Month": {
+        "type": "object",
+        "required": [
+          "id",
+          "month",
+          "status",
+          "carryIn",
+          "income",
+          "spentExpenses",
+          "spentBills",
+          "spentLiabilities",
+          "spentSavings",
+          "spent",
+          "leftover",
+          "budgeted",
+          "unconfirmed",
+          "available",
+          "inQueue"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "carryIn": {
+            "type": "number",
+            "description": "The previous month's leftover (the first month's opening amount)"
+          },
+          "income": {
+            "type": "number"
+          },
+          "spentExpenses": {
+            "type": "number"
+          },
+          "spentBills": {
+            "type": "number"
+          },
+          "spentLiabilities": {
+            "type": "number"
+          },
+          "spentSavings": {
+            "type": "number"
+          },
+          "spent": {
+            "type": "number",
+            "description": "Spent across the four spending sections; refunds lower it"
+          },
+          "leftover": {
+            "type": "number",
+            "description": "carryIn + income − spent; live while open, fixed when closed"
+          },
+          "budgeted": {
+            "type": "number",
+            "description": "Sum of budgets, Income categories excluded"
+          },
+          "unconfirmed": {
+            "type": "integer",
+            "description": "Budgets copied from last month and not confirmed yet"
+          },
+          "available": {
+            "type": "number",
+            "description": "The pot still to distribute: carryIn + income − budgeted"
+          },
+          "inQueue": {
+            "type": "integer",
+            "description": "Unfiled transactions that default to this month"
+          }
+        }
+      },
+      "MonthsOverview": {
+        "type": "object",
+        "required": [
+          "months",
+          "nextMonth",
+          "unfiled",
+          "stillReserved",
+          "canStartNext"
+        ],
+        "properties": {
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Month"
+            },
+            "description": "Oldest first"
+          },
+          "nextMonth": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "The month to start next (offer \"Start <month>\"); null before the first month"
+          },
+          "unfiled": {
+            "type": "integer",
+            "description": "Every unfiled transaction, any month, as of the last queue fetch"
+          },
+          "stillReserved": {
+            "type": "number",
+            "nullable": true,
+            "description": "Booked − available balance at the bank, as of the last queue fetch: money reserved but not booked. Null before the currency is set or balances are fetched"
+          },
+          "canStartNext": {
+            "type": "boolean",
+            "description": "Whether nextMonth can be started now: from the 25th (Danish time, test clock aware), or when it is already the current month"
+          }
+        }
+      },
+      "StartMonthRequest": {
+        "type": "object",
+        "required": [
+          "month"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "opening": {
+            "description": "The first month's carry-in. Refused (400) for later months",
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?\\d{1,12}(\\.\\d{1,2})?$"
+              }
+            ],
+            "example": -142.5
+          }
+        }
+      },
+      "OpeningRequest": {
+        "type": "object",
+        "required": [
+          "opening"
+        ],
+        "properties": {
+          "opening": {
+            "description": "Amount in whole cents: a number or a decimal string with at most two decimals. Money out is negative.",
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?\\d{1,12}(\\.\\d{1,2})?$"
+              }
+            ],
+            "example": -142.5
+          }
+        }
+      },
+      "Category": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "archived"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Section": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "categories"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "income",
+              "expenses",
+              "bills",
+              "liabilities",
+              "savings"
+            ]
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
+          }
+        }
+      },
+      "Categories": {
+        "type": "object",
+        "required": [
+          "sections"
+        ],
+        "properties": {
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Section"
+            },
+            "description": "The five sections, in order"
+          }
+        }
+      },
+      "CreateCategoryRequest": {
+        "type": "object",
+        "required": [
+          "sectionId",
+          "name"
+        ],
+        "properties": {
+          "sectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        }
+      },
+      "ChangeCategoryRequest": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "description": "Give name (rename) or sectionId (move), not both",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "sectionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ReorderCategoriesRequest": {
+        "type": "object",
+        "required": [
+          "sectionId",
+          "ids"
+        ],
+        "properties": {
+          "sectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "All of the section's live categories, in the new order"
+          }
+        }
+      },
+      "Budgets": {
+        "type": "object",
+        "required": [
+          "month",
+          "categories"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetLine"
+            },
+            "description": "Each category with a budget or a filing this month"
+          }
+        }
+      },
+      "BudgetRequest": {
+        "type": "object",
+        "required": [
+          "month",
+          "categoryId"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "description": "0 or more. Omit to confirm the copied amount as it is",
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?\\d{1,12}(\\.\\d{1,2})?$"
+              }
+            ],
+            "example": 3000
+          }
+        }
+      },
+      "QueueRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "bookingDate",
+          "defaultMonth",
+          "amount",
+          "currency"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Our id; filings point at it"
+          },
+          "bookingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "purchaseDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "From the bank text when present (card purchases abroad)"
+          },
+          "defaultMonth": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "The month it files into unless the user switches it",
+            "example": "2027-01-01"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "merchant": {
+            "type": "string",
+            "nullable": true
+          },
+          "remittance": {
+            "type": "string",
+            "nullable": true,
+            "description": "The bank's text lines joined with ' / '"
+          }
+        }
+      },
+      "Queue": {
+        "type": "object",
+        "required": [
+          "transactions",
+          "refreshError"
+        ],
+        "properties": {
+          "transactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueRow"
+            },
+            "description": "Newest first. Split lines of one payment are separate rows"
+          },
+          "refreshError": {
+            "type": "object",
+            "nullable": true,
+            "description": "Set when the bank could not be fetched (BANK_TOKEN_EXPIRED: reconnect; SUPABASE_ERROR: the bank is down). The stored queue is still returned",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "BANK_TOKEN_EXPIRED",
+                  "SUPABASE_ERROR"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        }
+      },
+      "FilingPart": {
+        "type": "object",
+        "required": [
+          "categoryId",
+          "amount"
+        ],
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "description": "Amount in whole cents: a number or a decimal string with at most two decimals. Money out is negative.",
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?\\d{1,12}(\\.\\d{1,2})?$"
+              }
+            ],
+            "example": -142.5
+          }
+        }
+      },
+      "FilingRequest": {
+        "type": "object",
+        "required": [
+          "transactionId",
+          "month",
+          "parts"
+        ],
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "parts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/FilingPart"
+            },
+            "description": "One part, or several for a split. Each has the transaction's sign (a refund into an expense category is positive); they add up to the amount exactly; each category once"
+          }
+        }
+      },
+      "FiledPart": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string"
+          },
+          "section": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "categoryId",
+          "category",
+          "section",
+          "archived",
+          "amount"
+        ]
+      },
+      "Filing": {
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "filedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Whole seconds, UTC"
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "monthStatus": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "bookingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "purchaseDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "defaultMonth": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "merchant": {
+            "type": "string",
+            "nullable": true
+          },
+          "remittance": {
+            "type": "string",
+            "nullable": true
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FiledPart"
+            }
+          }
+        },
+        "required": [
+          "transactionId",
+          "filedAt",
+          "month",
+          "monthStatus",
+          "bookingDate",
+          "purchaseDate",
+          "defaultMonth",
+          "amount",
+          "currency",
+          "merchant",
+          "remittance",
+          "parts"
+        ]
+      },
+      "Filings": {
+        "type": "object",
+        "required": [
+          "filings"
+        ],
+        "properties": {
+          "filings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Filing"
+            },
+            "description": "Newest filing first; a change counts as filing again"
+          }
+        }
+      },
+      "BudgetLine": {
+        "type": "object",
+        "required": [
+          "categoryId",
+          "budget",
+          "confirmed",
+          "spent",
+          "remaining"
+        ],
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "budget": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null when the category has filings but no budget this month"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "spent": {
+            "type": "number",
+            "description": "Money out as a positive number (refunds lower it). For an Income category it is money in as a negative number, so show its absolute value as \"received\""
+          },
+          "remaining": {
+            "type": "number",
+            "nullable": true,
+            "description": "budget − spent"
+          }
+        }
       }
     },
     "responses": {
@@ -863,6 +1512,9 @@
     }
   },
   "security": [{ "accessToken": [] }],
+  "tags": [
+    {"name": "budget", "description": "The budget API: months, categories, budgets, the queue and filings, kept in our own database. Replaces the sheet endpoints."}
+  ],
   "paths": {
     "/api/auth/session": {
       "post": {
@@ -2057,6 +2709,878 @@
             "description": "`SUPABASE_ERROR` — deleting the stored data failed",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/months": {
+      "get": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Months with their money",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthsOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not available outside the test world (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Test world only until the real-bank trial: 404 elsewhere."
+      },
+      "post": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Start a month",
+        "description": "Starts the month after the latest one (the first month: any month up to now). Startable: the current Danish month, and from the 25th the next one (test clock aware). Closes the latest month and copies its live budgets as unconfirmed. 400 when the month can't be started yet, isn't the next one, or an opening is sent for a later month. Test world only until the real-bank trial: 404 elsewhere.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartMonthRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthsOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not available outside the test world (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Change the first month's opening amount",
+        "description": "Every later carry-in follows. Test world only until the real-bank trial: 404 elsewhere.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthsOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "No month started yet, or not available outside the test world (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/categories": {
+      "get": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Sections and categories",
+        "description": "Creates the five sections on first use. Test world only until the real-bank trial: 404 elsewhere.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Categories"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not available outside the test world (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Create a category",
+        "description": "At the end of its section. 409 when a live category in the section has that name (any case). Test world only until the real-bank trial: 404 elsewhere.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Categories"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Rename or move a category",
+        "description": "A category with filings cannot move into or out of Income (400). Test world only until the real-bank trial: 404 elsewhere.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Categories"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Order a section's categories",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderCategoriesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Categories"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Test world only until the real-bank trial: 404 elsewhere."
+      },
+      "delete": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Archive a category",
+        "description": "Never deleted: past months keep it; new filings into it are refused except in months where it already has some. Test world only until the real-bank trial: 404 elsewhere.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Categories"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/budgets": {
+      "get": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "A month's budgets with spent and remaining per category",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^\\d{4}-\\d{2}-01$",
+              "description": "A month, as its first day (YYYY-MM-01)",
+              "example": "2027-01-01"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Budgets"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "Month not started (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not available outside the test world (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Test world only until the real-bank trial: 404 elsewhere."
+      },
+      "patch": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Set or confirm a budget",
+        "description": "With amount: sets it and confirms it. Without: confirms the copied amount. Test world only until the real-bank trial: 404 elsewhere.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Budgets"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Month not started (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/queue": {
+      "get": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Fetch the bank and return the queue",
+        "description": "Fetches the bank (the mock bank for a test profile), stores what is new (a refetch never duplicates) and returns every unfiled transaction from the first month on. When the bank fails, the stored queue comes back with refreshError. Test world only until the real-bank trial: 404 elsewhere.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not available outside the test world (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filings": {
+      "get": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Filed transactions",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^\\d{4}-\\d{2}-01$",
+              "description": "A month, as its first day (YYYY-MM-01)",
+              "example": "2027-01-01"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Case-insensitive text in merchant, bank text or category name"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "description": "Settings shows the last 30"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Filings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not available outside the test world (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Test world only until the real-bank trial: 404 elsewhere."
+      },
+      "post": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "File a transaction",
+        "description": "409 \"start that month first\" when the month has no row (offer to start it); 409 \"already filed\" when another device was first (refresh). Test world only until the real-bank trial: 404 elsewhere.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Filed"
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Change a filing",
+        "description": "Month, categories and split at once. 409 \"not filed\" when it was undone elsewhere. Test world only until the real-bank trial: 404 elsewhere.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Changed"
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Undo a filing",
+        "description": "The transaction goes back to the queue. Test world only until the real-bank trial: 404 elsewhere.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "transactionId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Undone"
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
