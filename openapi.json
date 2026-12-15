@@ -6,7 +6,10 @@
     "description": "Bridge between the CleanSheets iOS app, Google Sheets, Enable Banking, and Supabase. Sign in once at `POST /api/auth/session` with a Google **or** Apple identity token; it returns a backend **access token** (1 h) and a **refresh token** (60 days, single-use). Every other endpoint requires `Authorization: Bearer <access_token>` unless noted — identity is resolved from that token to a stable internal user, never from a request body. Sign in with Google at the top of this page to auto-authorize Try-it-out requests (the button mints a Google ID token, exchanges it for a session, and attaches the access token; an Apple token can be pasted into the Authorize dialog's identityToken field and exchanged manually)."
   },
   "servers": [
-    { "url": "/", "description": "This deployment" }
+    {
+      "url": "/",
+      "description": "This deployment"
+    }
   ],
   "components": {
     "securitySchemes": {
@@ -54,14 +57,27 @@
         "type": "object",
         "description": "Test world only; see POST /api/auth/session.",
         "properties": {
-          "testProfile": { "type": "string", "enum": ["owner-test", "friend-test"] },
-          "reset": { "type": "boolean", "description": "Wipe everything stored for the profile first, so it signs in afresh with a new userId. Its other refresh tokens stop working." }
+          "testProfile": {
+            "type": "string",
+            "enum": [
+              "owner-test",
+              "friend-test"
+            ]
+          },
+          "reset": {
+            "type": "boolean",
+            "description": "Wipe everything stored for the profile first, so it signs in afresh with a new userId. Its other refresh tokens stop working."
+          }
         }
       },
       "SessionTokens": {
         "type": "object",
         "description": "A backend session. Returned by sign-in and by refresh; the refresh response omits userId/provider (they are unchanged).",
-        "required": ["accessToken", "refreshToken", "expiresIn"],
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "expiresIn"
+        ],
         "properties": {
           "accessToken": {
             "type": "string",
@@ -76,8 +92,19 @@
             "description": "Seconds until accessToken expires (3600). Refresh before this elapses.",
             "example": 3600
           },
-          "userId": { "type": "string", "description": "Stable internal user id (uuid). Sign-in only." },
-          "provider": { "type": "string", "enum": ["google", "apple", "test"], "description": "Login provider of the verified identity token. Sign-in only." }
+          "userId": {
+            "type": "string",
+            "description": "Stable internal user id (uuid). Sign-in only."
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "google",
+              "apple",
+              "test"
+            ],
+            "description": "Login provider of the verified identity token. Sign-in only."
+          }
         }
       },
       "ColumnMapping": {
@@ -85,40 +112,77 @@
         "description": "Per-section column layout, e.g. { \"Expenses\": { \"category_col\": \"F\", \"actual_col\": \"H\" } }",
         "additionalProperties": {
           "type": "object",
-          "required": ["category_col", "actual_col"],
+          "required": [
+            "category_col",
+            "actual_col"
+          ],
           "properties": {
-            "category_col": { "type": "string", "pattern": "^[A-Z]{1,2}$", "example": "F" },
-            "actual_col": { "type": "string", "pattern": "^[A-Z]{1,2}$", "example": "H" },
-            "budget_col": { "type": "string", "pattern": "^[A-Z]{1,2}$", "example": "G" },
-            "left_col": { "type": "string", "pattern": "^[A-Z]{1,2}$", "example": "I" }
+            "category_col": {
+              "type": "string",
+              "pattern": "^[A-Z]{1,2}$",
+              "example": "F"
+            },
+            "actual_col": {
+              "type": "string",
+              "pattern": "^[A-Z]{1,2}$",
+              "example": "H"
+            },
+            "budget_col": {
+              "type": "string",
+              "pattern": "^[A-Z]{1,2}$",
+              "example": "G"
+            },
+            "left_col": {
+              "type": "string",
+              "pattern": "^[A-Z]{1,2}$",
+              "example": "I"
+            }
           }
         }
       },
       "UserConfig": {
         "type": "object",
         "properties": {
-          "sheetId": { "type": "string", "nullable": true },
+          "sheetId": {
+            "type": "string",
+            "nullable": true
+          },
           "columnMapping": {
-            "allOf": [{ "$ref": "#/components/schemas/ColumnMapping" }],
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ColumnMapping"
+              }
+            ],
             "nullable": true
           }
         }
       },
       "SheetTabs": {
         "type": "object",
-        "required": ["tabs"],
+        "required": [
+          "tabs"
+        ],
         "properties": {
           "tabs": {
             "type": "array",
-            "items": { "type": "string" },
-            "example": ["July", "August", "_log"]
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "July",
+              "August",
+              "_log"
+            ]
           }
         }
       },
       "SpreadsheetList": {
         "type": "object",
         "description": "The connected Google account's spreadsheets, most recently modified first.",
-        "required": ["account", "sheets"],
+        "required": [
+          "account",
+          "sheets"
+        ],
         "properties": {
           "account": {
             "type": "string",
@@ -128,20 +192,29 @@
           },
           "sheets": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Spreadsheet" }
+            "items": {
+              "$ref": "#/components/schemas/Spreadsheet"
+            }
           }
         }
       },
       "Spreadsheet": {
         "type": "object",
-        "required": ["id", "name", "modifiedTime"],
+        "required": [
+          "id",
+          "name",
+          "modifiedTime"
+        ],
         "properties": {
           "id": {
             "type": "string",
             "description": "Google Sheet ID — send as `sheetId` to POST /api/user/config.",
             "example": "1AbC-dEfGhIjKlMnOpQrStUvWxYz0123456789abcdef"
           },
-          "name": { "type": "string", "example": "Budget 2026" },
+          "name": {
+            "type": "string",
+            "example": "Budget 2026"
+          },
           "modifiedTime": {
             "type": "string",
             "format": "date-time",
@@ -152,39 +225,68 @@
       },
       "Transaction": {
         "type": "object",
-        "required": ["id", "merchant", "amount", "currency", "date", "direction", "status"],
+        "required": [
+          "id",
+          "merchant",
+          "amount",
+          "currency",
+          "date",
+          "direction",
+          "status"
+        ],
         "properties": {
           "id": {
             "type": "string",
             "description": "Bank-assigned transaction id (Enable Banking entry_reference). Not unique across split transaction lines — dedup uses the composite key id+amount+date (see POST /api/sheet/save)"
           },
-          "merchant": { "type": "string", "example": "Netto" },
+          "merchant": {
+            "type": "string",
+            "example": "Netto"
+          },
           "amount": {
             "type": "number",
             "description": "Always positive — direction carries the sign",
             "example": 195.32
           },
-          "currency": { "type": "string", "example": "DKK" },
-          "date": { "type": "string", "format": "date", "example": "2026-07-10" },
+          "currency": {
+            "type": "string",
+            "example": "DKK"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-07-10"
+          },
           "direction": {
             "type": "string",
-            "enum": ["debit", "credit"],
+            "enum": [
+              "debit",
+              "credit"
+            ],
             "description": "debit = money out (spend), credit = money in (income/refund)"
           },
           "status": {
             "type": "string",
-            "enum": ["booked", "pending"],
+            "enum": [
+              "booked",
+              "pending"
+            ],
             "description": "pending = reserved at the bank, not yet settled — shown instantly so the user recognizes the purchase; amount (and rarely id) can still change when it books"
           }
         }
       },
       "TransactionQueue": {
         "type": "object",
-        "required": ["transactions", "logTabMissing"],
+        "required": [
+          "transactions",
+          "logTabMissing"
+        ],
         "properties": {
           "transactions": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Transaction" }
+            "items": {
+              "$ref": "#/components/schemas/Transaction"
+            }
           },
           "logTabMissing": {
             "type": "boolean",
@@ -194,7 +296,14 @@
       },
       "SaveRequest": {
         "type": "object",
-        "required": ["section", "category", "amount", "transactionId", "date", "status"],
+        "required": [
+          "section",
+          "category",
+          "amount",
+          "transactionId",
+          "date",
+          "status"
+        ],
         "properties": {
           "tab": {
             "type": "string",
@@ -203,8 +312,18 @@
             "description": "The month tab to save to — the one the app has open, which may be next month's once it is started. Defaults to the current month. Must be an English month name; last year's tab of that name (still before last month's) is refused with 404 `SHEET_NOT_FOUND`.",
             "example": "December"
           },
-          "section": { "type": "string", "minLength": 1, "maxLength": 40, "example": "Expenses" },
-          "category": { "type": "string", "minLength": 1, "maxLength": 100, "example": "Groceries" },
+          "section": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "example": "Expenses"
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "example": "Groceries"
+          },
           "amount": {
             "type": "number",
             "minimum": -1000000,
@@ -212,7 +331,12 @@
             "description": "Amount to add to the Actual cell. Negative allowed so a refund can reduce the total.",
             "example": 195.32
           },
-          "transactionId": { "type": "string", "minLength": 1, "maxLength": 100, "description": "The queue entry's `id`" },
+          "transactionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The queue entry's `id`"
+          },
           "date": {
             "type": "string",
             "format": "date",
@@ -221,19 +345,43 @@
           },
           "status": {
             "type": "string",
-            "enum": ["booked", "pending"],
+            "enum": [
+              "booked",
+              "pending"
+            ],
             "description": "The queue entry's `status` at save time — decides how the dedup key matches later (booked: id+amount+date, pending: id only)"
           }
         }
       },
       "SaveResult": {
         "type": "object",
-        "required": ["tab", "row", "cell", "newActual"],
+        "required": [
+          "tab",
+          "row",
+          "cell",
+          "newActual"
+        ],
         "properties": {
-          "tab": { "type": "string", "description": "Month tab written to", "example": "July" },
-          "row": { "type": "integer", "description": "1-based sheet row of the category", "example": 27 },
-          "cell": { "type": "string", "description": "Actual cell written", "example": "H27" },
-          "newActual": { "type": "number", "description": "Actual value after the write", "example": 3775.32 }
+          "tab": {
+            "type": "string",
+            "description": "Month tab written to",
+            "example": "July"
+          },
+          "row": {
+            "type": "integer",
+            "description": "1-based sheet row of the category",
+            "example": 27
+          },
+          "cell": {
+            "type": "string",
+            "description": "Actual cell written",
+            "example": "H27"
+          },
+          "newActual": {
+            "type": "number",
+            "description": "Actual value after the write",
+            "example": 3775.32
+          }
         }
       },
       "NewCategoryRequest": {
@@ -397,10 +545,19 @@
             "type": "object",
             "nullable": true,
             "description": "Last year's tab that held this month's name, renamed so the new month can take it. null when no rename was needed.",
-            "required": ["from", "to"],
+            "required": [
+              "from",
+              "to"
+            ],
             "properties": {
-              "from": { "type": "string", "example": "December" },
-              "to": { "type": "string", "example": "December 2025" }
+              "from": {
+                "type": "string",
+                "example": "December"
+              },
+              "to": {
+                "type": "string",
+                "example": "December 2025"
+              }
             }
           },
           "created": {
@@ -767,35 +924,78 @@
       },
       "SheetStructure": {
         "type": "object",
-        "required": ["tab", "sections"],
+        "required": [
+          "tab",
+          "sections"
+        ],
         "properties": {
-          "tab": { "type": "string", "example": "July" },
+          "tab": {
+            "type": "string",
+            "example": "July"
+          },
           "sections": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["name", "columns", "categories"],
+              "required": [
+                "name",
+                "columns",
+                "categories"
+              ],
               "properties": {
-                "name": { "type": "string", "example": "Expenses" },
+                "name": {
+                  "type": "string",
+                  "example": "Expenses"
+                },
                 "columns": {
                   "type": "object",
-                  "required": ["category", "budget", "actual"],
+                  "required": [
+                    "category",
+                    "budget",
+                    "actual"
+                  ],
                   "properties": {
-                    "category": { "type": "string", "example": "F" },
-                    "budget": { "type": "string", "example": "G" },
-                    "actual": { "type": "string", "example": "H" },
-                    "left": { "type": "string", "nullable": true, "example": "I" }
+                    "category": {
+                      "type": "string",
+                      "example": "F"
+                    },
+                    "budget": {
+                      "type": "string",
+                      "example": "G"
+                    },
+                    "actual": {
+                      "type": "string",
+                      "example": "H"
+                    },
+                    "left": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "I"
+                    }
                   }
                 },
                 "categories": {
                   "type": "array",
                   "items": {
                     "type": "object",
-                    "required": ["name"],
+                    "required": [
+                      "name"
+                    ],
                     "properties": {
-                      "name": { "type": "string", "example": "Groceries" },
-                      "budget": { "type": "number", "nullable": true, "example": 3100 },
-                      "actual": { "type": "number", "nullable": true, "example": 3580 }
+                      "name": {
+                        "type": "string",
+                        "example": "Groceries"
+                      },
+                      "budget": {
+                        "type": "number",
+                        "nullable": true,
+                        "example": 3100
+                      },
+                      "actual": {
+                        "type": "number",
+                        "nullable": true,
+                        "example": 3580
+                      }
                     }
                   }
                 }
@@ -806,36 +1006,75 @@
       },
       "BudgetOverview": {
         "type": "object",
-        "required": ["tab", "sections", "totals"],
+        "required": [
+          "tab",
+          "sections",
+          "totals"
+        ],
         "properties": {
-          "tab": { "type": "string", "example": "July" },
+          "tab": {
+            "type": "string",
+            "example": "July"
+          },
           "sections": {
             "type": "array",
             "description": "Every section in the stored column mapping that exists on this tab, in mapping order",
             "items": {
               "type": "object",
-              "required": ["name", "categories", "totals"],
+              "required": [
+                "name",
+                "categories",
+                "totals"
+              ],
               "properties": {
-                "name": { "type": "string", "example": "Expenses" },
+                "name": {
+                  "type": "string",
+                  "example": "Expenses"
+                },
                 "categories": {
                   "type": "array",
                   "items": {
                     "type": "object",
-                    "required": ["name", "budget", "actual"],
+                    "required": [
+                      "name",
+                      "budget",
+                      "actual"
+                    ],
                     "properties": {
-                      "name": { "type": "string", "example": "Groceries" },
-                      "budget": { "type": "number", "nullable": true, "example": 3100, "description": "null when the cell is blank/non-numeric or the section has no Budget column mapped" },
-                      "actual": { "type": "number", "nullable": true, "example": 3580 }
+                      "name": {
+                        "type": "string",
+                        "example": "Groceries"
+                      },
+                      "budget": {
+                        "type": "number",
+                        "nullable": true,
+                        "example": 3100,
+                        "description": "null when the cell is blank/non-numeric or the section has no Budget column mapped"
+                      },
+                      "actual": {
+                        "type": "number",
+                        "nullable": true,
+                        "example": 3580
+                      }
                     }
                   }
                 },
                 "totals": {
                   "type": "object",
-                  "required": ["budget", "actual"],
+                  "required": [
+                    "budget",
+                    "actual"
+                  ],
                   "description": "Sum of this section's categories (null cells count as 0)",
                   "properties": {
-                    "budget": { "type": "number", "example": 7310 },
-                    "actual": { "type": "number", "example": 7405 }
+                    "budget": {
+                      "type": "number",
+                      "example": 7310
+                    },
+                    "actual": {
+                      "type": "number",
+                      "example": 7405
+                    }
                   }
                 }
               }
@@ -843,12 +1082,594 @@
           },
           "totals": {
             "type": "object",
-            "required": ["budget", "actual"],
+            "required": [
+              "budget",
+              "actual"
+            ],
             "description": "Grand totals across expense sections — every mapped section except Income. Feeds the \"Spent this month\" card.",
             "properties": {
-              "budget": { "type": "number", "example": 9560 },
-              "actual": { "type": "number", "example": 7949 }
+              "budget": {
+                "type": "number",
+                "example": 9560
+              },
+              "actual": {
+                "type": "number",
+                "example": 7949
+              }
             }
+          }
+        }
+      },
+      "Month": {
+        "type": "object",
+        "required": [
+          "id",
+          "month",
+          "status",
+          "carryIn",
+          "income",
+          "spent",
+          "leftover",
+          "budgeted",
+          "unconfirmed",
+          "available",
+          "inQueue"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "carryIn": {
+            "type": "number",
+            "description": "The previous month's leftover (the first month's opening amount)"
+          },
+          "income": {
+            "type": "number"
+          },
+          "spentExpenses": {
+            "type": "number"
+          },
+          "spentBills": {
+            "type": "number"
+          },
+          "spentLiabilities": {
+            "type": "number"
+          },
+          "spentSavings": {
+            "type": "number"
+          },
+          "spent": {
+            "type": "number",
+            "description": "Spent across the four spending sections; refunds lower it"
+          },
+          "leftover": {
+            "type": "number",
+            "description": "carryIn + income − spent; live while open, fixed when closed"
+          },
+          "budgeted": {
+            "type": "number",
+            "description": "Sum of budgets, Income categories excluded"
+          },
+          "unconfirmed": {
+            "type": "integer",
+            "description": "Budgets copied from last month and not confirmed yet"
+          },
+          "available": {
+            "type": "number",
+            "description": "The pot still to distribute: carryIn + income − budgeted"
+          },
+          "inQueue": {
+            "type": "integer",
+            "description": "Unfiled transactions that default to this month"
+          }
+        }
+      },
+      "MonthsOverview": {
+        "type": "object",
+        "required": [
+          "months",
+          "inQueue"
+        ],
+        "properties": {
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Month"
+            },
+            "description": "Oldest first"
+          },
+          "inQueue": {
+            "type": "integer",
+            "description": "Every unfiled transaction, any month"
+          },
+          "stillReserved": {
+            "type": "number",
+            "nullable": true,
+            "description": "Booked − available balance at the bank: money reserved but not booked. Null before the currency is set or balances are fetched"
+          }
+        }
+      },
+      "StartMonthRequest": {
+        "type": "object",
+        "required": [
+          "month"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "opening": {
+            "description": "The first month's carry-in. Ignored for later months",
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?\\d{1,12}(\\.\\d{1,2})?$"
+              }
+            ],
+            "example": -142.5
+          }
+        }
+      },
+      "OpeningRequest": {
+        "type": "object",
+        "required": [
+          "opening"
+        ],
+        "properties": {
+          "opening": {
+            "description": "Amount in whole cents: a number or a decimal string with at most two decimals. Money out is negative.",
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?\\d{1,12}(\\.\\d{1,2})?$"
+              }
+            ],
+            "example": -142.5
+          }
+        }
+      },
+      "Category": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "archived"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Section": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "categories"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "income",
+              "expenses",
+              "bills",
+              "liabilities",
+              "savings"
+            ]
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
+          }
+        }
+      },
+      "Categories": {
+        "type": "object",
+        "required": [
+          "sections"
+        ],
+        "properties": {
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Section"
+            },
+            "description": "The five sections, in order"
+          }
+        }
+      },
+      "CreateCategoryRequest": {
+        "type": "object",
+        "required": [
+          "sectionId",
+          "name"
+        ],
+        "properties": {
+          "sectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        }
+      },
+      "ChangeCategoryRequest": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "description": "Give name, sectionId or both",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "sectionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ReorderCategoriesRequest": {
+        "type": "object",
+        "required": [
+          "sectionId",
+          "ids"
+        ],
+        "properties": {
+          "sectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "All of the section's live categories, in the new order"
+          }
+        }
+      },
+      "Budget": {
+        "type": "object",
+        "required": [
+          "categoryId",
+          "amount",
+          "confirmed"
+        ],
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "confirmed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Budgets": {
+        "type": "object",
+        "required": [
+          "month",
+          "budgets"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Budget"
+            }
+          }
+        }
+      },
+      "BudgetRequest": {
+        "type": "object",
+        "required": [
+          "month",
+          "categoryId"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "description": "0 or more. Omit to confirm the copied amount as it is",
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?\\d{1,12}(\\.\\d{1,2})?$"
+              }
+            ],
+            "example": -142.5
+          }
+        }
+      },
+      "QueueRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "bookingDate",
+          "defaultMonth",
+          "amount",
+          "currency"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Our id; filings point at it"
+          },
+          "bookingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "purchaseDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "From the bank text when present (card purchases abroad)"
+          },
+          "defaultMonth": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "The month it files into unless the user switches it",
+            "example": "2027-01-01"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "merchant": {
+            "type": "string",
+            "nullable": true
+          },
+          "remittance": {
+            "type": "string",
+            "nullable": true,
+            "description": "The bank's text lines joined with ' / '"
+          }
+        }
+      },
+      "Queue": {
+        "type": "object",
+        "required": [
+          "transactions"
+        ],
+        "properties": {
+          "transactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueRow"
+            },
+            "description": "Newest first. Split lines of one payment are separate rows"
+          }
+        }
+      },
+      "FilingPart": {
+        "type": "object",
+        "required": [
+          "categoryId",
+          "amount"
+        ],
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "description": "Amount in whole cents: a number or a decimal string with at most two decimals. Money out is negative.",
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?\\d{1,12}(\\.\\d{1,2})?$"
+              }
+            ],
+            "example": -142.5
+          }
+        }
+      },
+      "FilingRequest": {
+        "type": "object",
+        "required": [
+          "transactionId",
+          "month",
+          "parts"
+        ],
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "parts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/FilingPart"
+            },
+            "description": "One part, or several for a split. Each has the transaction's sign (a refund into an expense category is positive); they add up to the amount exactly; each category once"
+          }
+        }
+      },
+      "FiledPart": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string"
+          },
+          "section": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "amount": {
+            "type": "number"
+          }
+        }
+      },
+      "Filing": {
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "filedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "monthStatus": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "bookingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "purchaseDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "defaultMonth": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-01$",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "merchant": {
+            "type": "string",
+            "nullable": true
+          },
+          "remittance": {
+            "type": "string",
+            "nullable": true
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FiledPart"
+            }
+          }
+        }
+      },
+      "Filings": {
+        "type": "object",
+        "required": [
+          "filings"
+        ],
+        "properties": {
+          "filings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Filing"
+            },
+            "description": "Newest filing first; a change counts as filing again"
           }
         }
       }
@@ -857,23 +1678,41 @@
       "Unauthorized": {
         "description": "Missing, invalid or expired access token — refresh the session (POST /api/auth/session/refresh) and retry, or sign in again",
         "content": {
-          "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
         }
       }
     }
   },
-  "security": [{ "accessToken": [] }],
+  "security": [
+    {
+      "accessToken": []
+    }
+  ],
   "paths": {
     "/api/auth/session": {
       "post": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Sign in — exchange a provider identity token for a backend session",
         "description": "The one place a provider identity token is accepted. Send `Authorization: Bearer <identity_token>` (a Google ID token or an Apple identity token); it is verified once — signature, issuer, audience, expiry — the internal user row is provisioned on first sign-in, and a session token pair is returned. Every other endpoint then takes the returned `accessToken` as Bearer.\n\nThis exists because an Apple identity token expires in ~10 minutes and cannot be refreshed on-device: re-verifying it per request would log Sign-in-with-Apple users out constantly.\n\n**Test world only** (a local backend with `TEST_WORLD=1`, never a preview or production): the JSON body `{ \"testProfile\": \"owner-test\" }` (or `friend-test`) signs in that test profile with no identity token; adding `\"reset\": true` first wipes everything stored for it, so it starts afresh with a new `userId`; its other refresh tokens stop working (an access token already issued still works until it expires, at most 1 hour). It is provisioned as already set up, its transactions come from the mock bank, and it has no Google Sheet. Any request, this one included, may send `X-Test-Now` (an ISO date, meaning noon UTC that day, or a full date-time) to move the clock: the mock bank, the bank status and the mock consent (90 days from sign-in) follow it, and past the consent's end `GET /api/transactions` answers `401 BANK_TOKEN_EXPIRED` as for a real bank. Outside the test world the body is ignored.",
-        "security": [{ "identityToken": [] }],
+        "security": [
+          {
+            "identityToken": []
+          }
+        ],
         "requestBody": {
           "required": false,
           "content": {
-            "application/json": { "schema": { "$ref": "#/components/schemas/TestSessionRequest" } }
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestSessionRequest"
+              }
+            }
           }
         },
         "responses": {
@@ -881,26 +1720,40 @@
             "description": "Signed in — store both tokens (the refresh token in the keychain)",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/SessionTokens" }
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTokens"
+                }
               }
             }
           },
           "400": {
             "description": "Unknown test profile (test world only)",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "401": {
             "description": "Missing or invalid identity token — run native sign-in again",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "405": {
             "description": "Unsupported method",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
@@ -908,7 +1761,9 @@
     },
     "/api/auth/session/refresh": {
       "post": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Refresh the session — swap a refresh token for a fresh pair",
         "description": "Unauthenticated by design: the refresh token *is* the credential, and the access token it replaces has usually expired. **The refresh token is single-use** — the presented one is consumed and a new pair returned (rotation), so the response must be stored before the next call. On 401 the session is over (unknown, expired, already used, or the account was deleted) and the app must run native sign-in again.",
         "security": [],
@@ -918,9 +1773,14 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["refreshToken"],
+                "required": [
+                  "refreshToken"
+                ],
                 "properties": {
-                  "refreshToken": { "type": "string", "description": "The refresh token from the last session response" }
+                  "refreshToken": {
+                    "type": "string",
+                    "description": "The refresh token from the last session response"
+                  }
                 }
               }
             }
@@ -931,22 +1791,33 @@
             "description": "New token pair — replaces the old one",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/SessionTokens" }
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTokens"
+                }
               }
             }
           },
           "400": {
             "description": "Missing or malformed body",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "401": {
             "description": "`SESSION_EXPIRED` — the refresh token is unknown, expired or already used; sign in again",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Error" },
-                "example": { "code": "SESSION_EXPIRED", "message": "Session expired or already refreshed — sign in again" }
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "SESSION_EXPIRED",
+                  "message": "Session expired or already refreshed — sign in again"
+                }
               }
             }
           }
@@ -955,7 +1826,9 @@
     },
     "/api/auth/google": {
       "post": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Setup state — what the signed-in caller still has to connect",
         "description": "Reports the caller's setup state after sign-in. Despite the name it works for Apple-login users too; sign-in itself (and user-row provisioning) happens at POST /api/auth/session, so this takes the access token like every other endpoint.",
         "responses": {
@@ -966,20 +1839,41 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "userId": { "type": "string", "description": "Stable internal user id (uuid)" },
-                    "provider": { "type": "string", "enum": ["google", "apple", "test"], "description": "Login provider of the verified token" },
-                    "hasConfig": { "type": "boolean", "description": "true when a sheet_id is saved" },
-                    "hasSheetsAccess": { "type": "boolean", "description": "true when a Sheets-scope refresh token is stored" }
+                    "userId": {
+                      "type": "string",
+                      "description": "Stable internal user id (uuid)"
+                    },
+                    "provider": {
+                      "type": "string",
+                      "enum": [
+                        "google",
+                        "apple",
+                        "test"
+                      ],
+                      "description": "Login provider of the verified token"
+                    },
+                    "hasConfig": {
+                      "type": "boolean",
+                      "description": "true when a sheet_id is saved"
+                    },
+                    "hasSheetsAccess": {
+                      "type": "boolean",
+                      "description": "true when a Sheets-scope refresh token is stored"
+                    }
                   }
                 }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       },
       "get": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Start the Google Sheets consent flow (action=start)",
         "description": "Returns the Google consent URL that grants the backend a Sheets-scope refresh token. Open the returned URL in a browser. The callback (`/auth/google/callback`) is browser-only and not testable here — it no longer stores the refresh token; it redirects to `cleansheets://oauth/google?status=success&handle=<handle>` with a one-time, ~2-minute handle, and the app completes the connection with POST /api/auth/google/finalize.",
         "parameters": [
@@ -987,7 +1881,12 @@
             "name": "action",
             "in": "query",
             "required": true,
-            "schema": { "type": "string", "enum": ["start"] }
+            "schema": {
+              "type": "string",
+              "enum": [
+                "start"
+              ]
+            }
           }
         ],
         "responses": {
@@ -995,15 +1894,28 @@
             "description": "Consent URL",
             "content": {
               "application/json": {
-                "schema": { "type": "object", "properties": { "url": { "type": "string" } } }
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "405": {
             "description": "Unsupported method or action",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
@@ -1011,7 +1923,9 @@
     },
     "/api/auth/google/finalize": {
       "post": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Finalize Google Sheets access under the authenticated caller",
         "description": "Second step of the Google Sheets connect flow (task 17). The browser callback no longer stores the refresh token; it redirects to `cleansheets://oauth/google?status=success&handle=<handle>` with a one-time, ~2-minute handle. The app calls this endpoint with that handle and its own access token, and the refresh token is stored under the verified caller — so a consent completed against someone else's flow can never attach Google Sheets access to a stranger's account. The handle is single-use and must belong to the same account that started the flow.",
         "requestBody": {
@@ -1020,7 +1934,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["handle"],
+                "required": [
+                  "handle"
+                ],
                 "properties": {
                   "handle": {
                     "type": "string",
@@ -1038,38 +1954,65 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["status"],
+                  "required": [
+                    "status"
+                  ],
                   "properties": {
-                    "status": { "type": "string", "enum": ["connected"] }
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "connected"
+                      ]
+                    }
                   }
                 },
-                "example": { "status": "connected" }
+                "example": {
+                  "status": "connected"
+                }
               }
             }
           },
           "400": {
             "description": "Invalid body, or the handle expired before finalize",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "Handle belongs to a different account",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "404": {
             "description": "Unknown or already-used handle",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "500": {
             "description": "Database failure",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
@@ -1077,7 +2020,9 @@
     },
     "/api/auth/bank": {
       "get": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Start the Enable Banking consent flow",
         "description": "Returns the bank authorization URL (MitID in production, instant approval at Mock ASPSP in sandbox). Open the returned URL in a browser. In sandbox `bank`/`country` default to the Mock ASPSP; in production both are required. The callback (`/auth/bank/callback`) is browser-only and not testable here — it redirects to `cleansheets://oauth/bank?status=success&handle=<handle>`, and the app completes the connection with POST /api/auth/bank/finalize.",
         "parameters": [
@@ -1085,14 +2030,22 @@
             "name": "bank",
             "in": "query",
             "required": false,
-            "schema": { "type": "string", "minLength": 1, "maxLength": 100 },
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
             "description": "ASPSP name as listed by Enable Banking, e.g. \"Nordea\""
           },
           {
             "name": "country",
             "in": "query",
             "required": false,
-            "schema": { "type": "string", "pattern": "^[A-Z]{2}$", "example": "DK" },
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$",
+              "example": "DK"
+            },
             "description": "Two-letter ISO country code of the bank"
           }
         ],
@@ -1101,33 +2054,58 @@
             "description": "Bank authorization URL",
             "content": {
               "application/json": {
-                "schema": { "type": "object", "properties": { "url": { "type": "string" } } }
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             }
           },
           "400": {
             "description": "Missing/invalid bank selection or bank rejected the request",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "405": {
             "description": "Unsupported method or action",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "500": {
             "description": "Server configuration, credential, or storage failure — message names the failing step",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "502": {
             "description": "Enable Banking unavailable",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
@@ -1135,7 +2113,9 @@
     },
     "/api/auth/bank/status": {
       "get": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Bank consent health for the Settings screen",
         "description": "Reports the caller's Enable Banking consent state **from the stored expiry date alone**. Enable Banking is not contacted: this reads `bank_token_expiry` and does date arithmetic. `expired` once the expiry has passed (or no bank was ever connected — `expiresAt` is null then), `expiring` within 14 days of expiry, otherwise `healthy`. **`healthy` is not a statement that the connection works.** A consent can be well inside its window and unusable — e.g. the account behind it was closed or replaced — and this still answers `healthy` while every fetch fails; observed on a real account for twelve days (ledger CR-09). Checking the session does not help either: it reports `AUTHORIZED` with the account listed, and only an actual fetch reveals the failure. **`GET /api/transactions` is the only call that exercises the bank, so it is the only evidence of real health** — clients should treat a failure there as outranking this status. `renewAvailable` is **advisory, not enforced**: true whenever the consent is expiring or expired, but `GET /api/auth/bank` never consults it, so a client may start a fresh consent at any time — which is the right thing to offer when fetches are failing. Renewing is the normal connect flow: GET /api/auth/bank and open the returned URL.",
         "responses": {
@@ -1145,27 +2125,50 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["status", "expiresAt", "renewAvailable"],
+                  "required": [
+                    "status",
+                    "expiresAt",
+                    "renewAvailable"
+                  ],
                   "properties": {
-                    "status": { "type": "string", "enum": ["healthy", "expiring", "expired"] },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "healthy",
+                        "expiring",
+                        "expired"
+                      ]
+                    },
                     "expiresAt": {
                       "type": "string",
                       "format": "date-time",
                       "nullable": true,
                       "description": "Consent expiry (`valid_until`) at whole-second precision (a stored value's milliseconds are truncated — the generated Swift client's default date transcoder rejects fractional seconds); null when no bank connection is stored"
                     },
-                    "renewAvailable": { "type": "boolean" }
+                    "renewAvailable": {
+                      "type": "boolean"
+                    }
                   }
                 },
-                "example": { "status": "healthy", "expiresAt": "2026-10-12T09:30:00.000Z", "renewAvailable": false }
+                "example": {
+                  "status": "healthy",
+                  "expiresAt": "2026-10-12T09:30:00.000Z",
+                  "renewAvailable": false
+                }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "500": {
             "description": "Database read failed",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
@@ -1173,7 +2176,9 @@
     },
     "/api/auth/bank/finalize": {
       "post": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Finalize a bank connection under the authenticated caller",
         "description": "Second step of the connect flow (task 15). The browser callback no longer stores the bank session; it redirects to `cleansheets://oauth/bank?status=success&handle=<handle>` with a one-time, ~2-minute handle. The app calls this endpoint with that handle and its own access token, and the session is stored under the verified caller — so a consent completed against someone else's flow can never attach to a stranger's account. The handle is single-use and must belong to the same account that started the flow.",
         "requestBody": {
@@ -1182,7 +2187,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["handle"],
+                "required": [
+                  "handle"
+                ],
                 "properties": {
                   "handle": {
                     "type": "string",
@@ -1200,9 +2207,17 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["status", "expiresAt"],
+                  "required": [
+                    "status",
+                    "expiresAt"
+                  ],
                   "properties": {
-                    "status": { "type": "string", "enum": ["connected"] },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "connected"
+                      ]
+                    },
                     "expiresAt": {
                       "type": "string",
                       "format": "date-time",
@@ -1210,33 +2225,54 @@
                     }
                   }
                 },
-                "example": { "status": "connected", "expiresAt": "2026-10-12T09:30:00.000Z" }
+                "example": {
+                  "status": "connected",
+                  "expiresAt": "2026-10-12T09:30:00.000Z"
+                }
               }
             }
           },
           "400": {
             "description": "Invalid body, or the handle expired before finalize",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "description": "Handle belongs to a different account",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "404": {
             "description": "Unknown or already-used handle",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "500": {
             "description": "Database failure",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
@@ -1244,44 +2280,70 @@
     },
     "/api/transactions": {
       "get": {
-        "tags": ["transactions"],
+        "tags": [
+          "transactions"
+        ],
         "summary": "Fetch uncategorized bank transactions, newest first",
         "description": "Fetches booked and pending (reserved) transactions from the last 30 days via the caller's stored Enable Banking session (all consented accounts), filters out entries already saved to the sheet's `_log` tab, and returns the rest newest first. The filter matches `_log` rows saved as booked on the composite key id+amount+date (banks reuse one id across split transaction lines), and rows saved as pending on id alone (a pending transaction can change amount/date when it books). Pending transactions are included so a purchase appears while the user still remembers it; they carry `status: \"pending\"`. Returns `BANK_TOKEN_EXPIRED` when the bank consent is missing, expired, or revoked — sessions cannot be refreshed, the user must reconnect. A missing `_log` tab is not an error: nothing is filtered and `logTabMissing` is true so the app can warn.",
         "responses": {
           "200": {
             "description": "Uncategorized transactions, newest first",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/TransactionQueue" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionQueue"
+                }
+              }
             }
           },
           "401": {
             "description": "`GOOGLE_TOKEN_EXPIRED` (missing/invalid ID token) or `BANK_TOKEN_EXPIRED` (bank consent missing, expired, or revoked — reconnect)",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "404": {
             "description": "No sheet configured yet, or the configured sheet is not accessible",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "405": {
             "description": "Unsupported method",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "500": {
             "description": "Server configuration, credential, or storage failure — message names the failing step",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "502": {
             "description": "Enable Banking unavailable",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
@@ -1289,14 +2351,18 @@
     },
     "/api/sheet/save": {
       "post": {
-        "tags": ["sheet"],
+        "tags": [
+          "sheet"
+        ],
         "summary": "Categorize a transaction — add its amount to the category's Actual cell",
         "description": "Finds the month tab — `tab` when given (the one the app has open), else the current month by English month name, e.g. \"July\" — locates the section+category row via the caller's stored column mapping (defaults F/H), and adds `amount` to the Actual cell. A `_log` row (transactionId, section, category, amount, date, status, savedAt) is written BEFORE the Actual cell — crash-safety per product spec §7b: if the Actual write fails, the log entry blocks a retry from double-counting. The hidden `_log` tab is created on first save. Duplicates are rejected with 409: booked saves match on id+amount+date (split lines with a shared id stay saveable), pending saves on id alone. The Left column is never written to.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/SaveRequest" },
+              "schema": {
+                "$ref": "#/components/schemas/SaveRequest"
+              },
               "example": {
                 "section": "Expenses",
                 "category": "Groceries",
@@ -1312,44 +2378,72 @@
           "200": {
             "description": "Saved — new Actual value and the row written",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/SaveResult" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveResult"
+                }
+              }
             }
           },
           "400": {
             "description": "Validation failed (`INVALID_REQUEST`)",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "`SHEET_NOT_FOUND` (no sheet configured, sheet/month tab not accessible) or `CATEGORY_NOT_FOUND` (no row for section+category)",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "405": {
             "description": "Unsupported method",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "409": {
             "description": "Transaction already saved (`INVALID_REQUEST`) — dedup via `_log`",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "500": {
             "description": "`SHEET_WRITE_FAILED` (a write failed — if the `_log` row was already written, retrying returns 409 and the Actual cell was not changed) or `SUPABASE_ERROR`",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
       },
       "delete": {
-        "tags": ["sheet"],
+        "tags": [
+          "sheet"
+        ],
         "summary": "Undo a save — reverse the Actual write and remove the _log entry",
         "description": "Finds the newest `_log` row for `transactionId` (split lines share an id; undo follows immediately after a save), subtracts its logged amount from the section+category Actual cell of `tab` (the tab the save went to, as its response said) or, without it, the current month tab, then deletes the `_log` row so the transaction returns to the queue. Operates only on the verified caller's own sheet (their stored config and Google consent).",
         "requestBody": {
@@ -1358,13 +2452,26 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["transactionId"],
+                "required": [
+                  "transactionId"
+                ],
                 "properties": {
-                  "transactionId": { "type": "string", "minLength": 1, "maxLength": 100 },
-                  "tab": { "type": "string", "minLength": 1, "maxLength": 100, "description": "The tab the save went to (`SaveResult.tab`). Defaults to the current month." }
+                  "transactionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "tab": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "The tab the save went to (`SaveResult.tab`). Defaults to the current month."
+                  }
                 }
               },
-              "example": { "transactionId": "abc123" }
+              "example": {
+                "transactionId": "abc123"
+              }
             }
           }
         },
@@ -1372,38 +2479,64 @@
           "200": {
             "description": "Undone — new Actual value and the row reversed",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/SaveResult" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveResult"
+                }
+              }
             }
           },
           "400": {
             "description": "Validation failed (`INVALID_REQUEST`)",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "No `_log` entry for this transactionId (`INVALID_REQUEST`), or sheet/month tab/category row not found (`SHEET_NOT_FOUND` / `CATEGORY_NOT_FOUND`)",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "405": {
             "description": "Unsupported method",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "409": {
             "description": "The `_log` entry is incomplete (legacy row) and cannot be reversed (`INVALID_REQUEST`)",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "500": {
             "description": "`SHEET_WRITE_FAILED` or `SUPABASE_ERROR`",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
@@ -1755,27 +2888,43 @@
     },
     "/api/sheet/list": {
       "get": {
-        "tags": ["sheet"],
+        "tags": [
+          "sheet"
+        ],
         "summary": "List the connected Google account's spreadsheets",
         "description": "Populates the app's onboarding sheet picker. Lists spreadsheets the caller's **connected Google account** can open — most recently modified first, one bounded page, trashed files excluded — plus that account's e-mail. Takes no parameters: the Drive is whichever one the stored consent belongs to.\n\nNeeds the `drive.metadata.readonly` scope, added to the consent in task 22. A refresh token granted **before** that (or a revoked one) answers `401 GOOGLE_TOKEN_EXPIRED` — re-run the Google Sheets consent; a grant cannot gain a scope it was never given.",
         "responses": {
           "200": {
             "description": "The account's spreadsheets",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/SpreadsheetList" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpreadsheetList"
+                }
+              }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "405": {
             "description": "Unsupported method",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "500": {
             "description": "Google Drive could not be reached (including: the Drive API is not enabled on the Google project)",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
@@ -1783,7 +2932,9 @@
     },
     "/api/sheet/structure": {
       "get": {
-        "tags": ["sheet"],
+        "tags": [
+          "sheet"
+        ],
         "summary": "List tabs, or scan one tab's sections/categories/columns",
         "description": "Without `tab`: returns the spreadsheet's tab names. With `tab`: scans the tab and returns detected sections, their categories (with Budget/Actual values), and column positions. Opens the sheet with the caller's stored Sheets consent — a sheet the account cannot access returns `SHEET_NOT_FOUND`; missing/expired consent returns `GOOGLE_TOKEN_EXPIRED`.",
         "parameters": [
@@ -1791,14 +2942,21 @@
             "name": "sheetId",
             "in": "query",
             "required": true,
-            "schema": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{20,100}$" },
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{20,100}$"
+            },
             "description": "Google Sheet ID (from the sheet URL)"
           },
           {
             "name": "tab",
             "in": "query",
             "required": false,
-            "schema": { "type": "string", "minLength": 1, "maxLength": 100 },
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
             "description": "Tab name to scan, e.g. \"July\". Omit to list tabs."
           }
         ],
@@ -1809,8 +2967,12 @@
               "application/json": {
                 "schema": {
                   "oneOf": [
-                    { "$ref": "#/components/schemas/SheetTabs" },
-                    { "$ref": "#/components/schemas/SheetStructure" }
+                    {
+                      "$ref": "#/components/schemas/SheetTabs"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SheetStructure"
+                    }
                   ]
                 }
               }
@@ -1819,14 +2981,24 @@
           "400": {
             "description": "Invalid sheetId or tab parameter",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "description": "Sheet or tab not found, or not accessible to this Google account",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
@@ -1973,20 +3145,30 @@
     },
     "/api/user/config": {
       "get": {
-        "tags": ["user"],
+        "tags": [
+          "user"
+        ],
         "summary": "Get the caller's saved config",
         "responses": {
           "200": {
             "description": "Current config (fields are null until saved)",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/UserConfig" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserConfig"
+                }
+              }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       },
       "post": {
-        "tags": ["user"],
+        "tags": [
+          "user"
+        ],
         "summary": "Save sheet ID and/or column mapping",
         "requestBody": {
           "required": true,
@@ -1995,13 +3177,25 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "sheetId": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{20,100}$" },
-                  "columnMapping": { "$ref": "#/components/schemas/ColumnMapping" }
+                  "sheetId": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_-]{20,100}$"
+                  },
+                  "columnMapping": {
+                    "$ref": "#/components/schemas/ColumnMapping"
+                  }
                 }
               },
               "example": {
                 "sheetId": "1AbC-dEfGhIjKlMnOpQrStUvWxYz0123456789abcdef",
-                "columnMapping": { "Expenses": { "category_col": "F", "budget_col": "G", "actual_col": "H", "left_col": "I" } }
+                "columnMapping": {
+                  "Expenses": {
+                    "category_col": "F",
+                    "budget_col": "G",
+                    "actual_col": "H",
+                    "left_col": "I"
+                  }
+                }
               }
             }
           }
@@ -2010,22 +3204,34 @@
           "200": {
             "description": "Saved config",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/UserConfig" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserConfig"
+                }
+              }
             }
           },
           "400": {
             "description": "Validation failed",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/user/account": {
       "delete": {
-        "tags": ["user"],
+        "tags": [
+          "user"
+        ],
         "summary": "Delete the caller's account and all backend-stored data",
         "description": "Permanently deletes everything CleanSheets stores for the verified caller: their `users` row (config + encrypted Google/bank tokens) and any in-flight pending grants (`bank_pending_sessions`, `google_pending_grants`) they started. Before deleting, it best-effort-revokes the external grants — the Google refresh token (`POST https://oauth2.googleapis.com/revoke`) and the Enable Banking session (`DELETE /sessions/{id}`); a revocation failure is logged but does not fail the deletion. Identity comes only from the verified token, so only the caller's own data is affected. **The user's Google Sheet (including its `_log` tab) is deliberately left untouched — it is their own document.** Idempotent: deleting an already-deleted account returns 200. Implements App Store Review Guideline 5.1.1(v) (in-app account deletion).",
         "responses": {
@@ -2036,7 +3242,10 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "deleted": { "type": "boolean", "example": true },
+                    "deleted": {
+                      "type": "boolean",
+                      "example": true
+                    },
                     "note": {
                       "type": "string",
                       "description": "Confirms the user's Google Sheet was left untouched."
@@ -2046,21 +3255,872 @@
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "405": {
             "description": "Unsupported method",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "500": {
             "description": "`SUPABASE_ERROR` — deleting the stored data failed",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/months": {
+      "get": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Months with their money",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthsOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Start a month",
+        "description": "Starts the month after the latest one (the first month any month up to now). Closes the latest month and copies its live budgets as unconfirmed. 400 for a month that hasn't begun (test clock aware); 409 when it isn't the next one.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartMonthRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthsOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "Refused (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Change the first month's opening amount",
+        "description": "Every later carry-in follows.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthsOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/categories": {
+      "get": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Sections and categories",
+        "description": "Creates the five sections on first use.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Categories"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Create a category",
+        "description": "At the end of its section. 409 when a live category in the section has that name (any case).",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Categories"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Rename and/or move a category",
+        "description": "A category with filings cannot move into or out of Income (400).",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Categories"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Order a section's categories",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderCategoriesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Categories"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Archive a category",
+        "description": "Never deleted: past months keep it; new filings into it are refused except in months where it already has some.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Categories"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/budgets": {
+      "get": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "A month's budgets",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^\\d{4}-\\d{2}-01$",
+              "description": "A month, as its first day (YYYY-MM-01)",
+              "example": "2027-01-01"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Budgets"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "Month not started (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Set or confirm a budget",
+        "description": "With amount: sets it and confirms it. Without: confirms the copied amount.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Budgets"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Month not started (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/queue": {
+      "get": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Fetch the bank and return the queue",
+        "description": "Fetches the bank (the mock bank for a test profile), stores what is new (a refetch never duplicates) and returns every unfiled transaction from the first month on.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session (GOOGLE_TOKEN_EXPIRED) or bank consent (BANK_TOKEN_EXPIRED) expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The bank is unavailable (SUPABASE_ERROR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filings": {
+      "get": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Filed transactions",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^\\d{4}-\\d{2}-01$",
+              "description": "A month, as its first day (YYYY-MM-01)",
+              "example": "2027-01-01"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Case-insensitive text in merchant, bank text or category name"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "description": "Settings shows the last 30"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Filings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "File a transaction",
+        "description": "409 \"start that month first\" when the month has no row (offer to start it); 409 \"already filed\" when another device was first (refresh).",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Filed"
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Change a filing",
+        "description": "Month, categories and split at once. 409 \"not filed\" when it was undone elsewhere.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Changed"
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Undo a filing",
+        "description": "The transaction goes back to the queue.",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "transactionId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Undone"
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found (INVALID_REQUEST): a transaction, category or filing that isn't the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "budget",
+      "description": "The budget API: months, categories, budgets, the queue and filings, kept in our own database. Replaces the sheet endpoints."
+    }
+  ]
 }

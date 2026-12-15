@@ -288,6 +288,18 @@ export interface Psu {
  * against PSD2's limit of 4 unattended accesses a day; a value we don't have is
  * left out rather than sent empty.
  */
+/**
+ * The caller's IP (first hop of x-forwarded-for, which Vercel sets) and user
+ * agent: this fetch is a person refreshing, not a background job. Never logged.
+ */
+export function psuOf(req: { headers: Record<string, string | string[] | undefined> }): Psu {
+  const header = (name: string) => {
+    const value = req.headers[name];
+    return Array.isArray(value) ? value[0] : value;
+  };
+  return { ipAddress: header('x-forwarded-for')?.split(',')[0]?.trim(), userAgent: header('user-agent') };
+}
+
 export function psuHeaders(psu: Psu): Record<string, string> {
   const headers: Record<string, string> = {};
   if (psu.ipAddress?.trim()) headers['Psu-Ip-Address'] = psu.ipAddress.trim();

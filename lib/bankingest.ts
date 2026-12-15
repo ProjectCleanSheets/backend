@@ -2,6 +2,7 @@ import type { AuthProvider } from './auth';
 import { toBalanceRow, toBankRow, type BalanceRow, type BankRow } from './bankrows';
 import { decryptToken } from './crypto';
 import {
+  EnableBankingError,
   type EnableBankingBalance,
   type EnableBankingTransaction,
   fetchAccountBalances,
@@ -71,6 +72,24 @@ export function assertConsentLive(expiry: string | null | undefined, now: number
   }
 }
 
+/**
+ * A failed bank call as the answer: 403/404 mean the session no longer grants access
+ * (the consent expired or was revoked at the bank, and sessions cannot be refreshed),
+ * 401 means our app credentials were rejected, anything else is the bank being down.
+ */
+export function bankFailure(err: EnableBankingError): ApiError {
+  if (err.status === 403 || err.status === 404) {
+    return new ApiError(401, 'BANK_TOKEN_EXPIRED', 'Bank consent has expired or was revoked — reconnect your bank');
+  }
+  if (err.status === 401) {
+    const cause = err.detail ? `: ${err.detail}` : '';
+    return new ApiError(500, 'SUPABASE_ERROR',
+      `Enable Banking rejected the app credentials (HTTP 401)${cause} — check ENABLE_BANKING_APP_ID and ENABLE_BANKING_PRIVATE_KEY`);
+  }
+  return new ApiError(502, 'SUPABASE_ERROR',
+    `Enable Banking is unavailable — fetching transactions failed (HTTP ${err.status}), please try again`);
+}
+
 async function storedConsent(userId: string): Promise<{ token: string | null; expiry: string | null }> {
   const { data, error } = await getSupabase()
     .from('users')
@@ -120,7 +139,11 @@ export async function ingestForUser(
     assertConsentLive((await storedConsent(user.userId)).expiry, now.getTime());
     snapshot = mockSnapshot(now);
   } else {
-    snapshot = await realSnapshot(user.userId, now, psu);
+    try {
+      snapshot = await realSnapshot(user.userId, now, psu);
+    } catch (err) {
+      throw err instanceof EnableBankingError ? bankFailure(err) : err;
+    }
   }
   if (snapshot.skipped > 0) {
     console.warn(`bank ingest: ${snapshot.skipped} booked row(s) could not be read and were left out`);

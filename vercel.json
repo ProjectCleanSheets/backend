@@ -29,6 +29,26 @@
       "destination": "/api/sheet/structure?action=list"
     },
     {
+      "source": "/api/months",
+      "destination": "/api/sheet/month?action=months"
+    },
+    {
+      "source": "/api/categories",
+      "destination": "/api/sheet/category?action=categories"
+    },
+    {
+      "source": "/api/budgets",
+      "destination": "/api/sheet/budget?action=budgets"
+    },
+    {
+      "source": "/api/filings",
+      "destination": "/api/sheet/save?action=filings"
+    },
+    {
+      "source": "/api/queue",
+      "destination": "/api/transactions?action=queue"
+    },
+    {
       "source": "/privacy",
       "destination": "/privacy.html"
     },

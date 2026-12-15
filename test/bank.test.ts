@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { computeBankStatus } from '../api/auth/bank';
-import { psuOf, toQueueTransaction } from '../api/transactions';
+import { toQueueTransaction } from '../api/transactions';
+import { psuOf } from '../lib/enablebanking';
 import { MS_PER_DAY } from '../lib/constants';
 import { type EnableBankingTransaction, psuHeaders } from '../lib/enablebanking';
 import { toWholeSecondISO } from '../lib/time';

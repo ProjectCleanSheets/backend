@@ -13,6 +13,7 @@ import {
 import { sendError, sendFailure } from '../../lib/errors';
 import { addToActual, appendLogEntry, assertNotAlreadySaved, loadSheetConfig, resolveColumns, resolveSaveTab, type SheetConfig } from '../../lib/saveflow';
 import { getSheetsForUser, listTabInfo, type Sheets } from '../../lib/sheets';
+import { categoriesRoute } from '../../lib/routes/categories';
 
 const tab = z.string().trim().min(1).max(MAX_TAB_NAME_LENGTH).optional();
 const section = z.string().trim().min(1).max(MAX_SECTION_NAME_LENGTH);
@@ -55,6 +56,7 @@ const removeSchema = z.object({ tab, section, name, confirm: z.boolean().optiona
  * would change.
  */
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (req.query.action === 'categories') return categoriesRoute(req, res);
   try {
     const user = await requireUser(req, res);
     if (!user) return;

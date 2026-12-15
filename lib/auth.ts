@@ -302,6 +302,8 @@ export async function signInTestProfile(profile: TestProfile, now: Date): Promis
       column_mapping: TEST_COLUMN_MAPPING,
       bank_access_token: encryptToken('mock-bank'),
       bank_token_expiry: testConsentExpiry(now),
+      // The mock bank's currency, so "still reserved" adds up its balances.
+      currency: 'DKK',
       updated_at: new Date().toISOString(),
     })
     .eq('id', userId);

@@ -8,14 +8,16 @@ import {
   fetchAccountTransactions,
   getSession,
   type Psu,
+  psuOf,
 } from '../../lib/enablebanking';
-import { assertConsentLive } from '../../lib/bankingest';
+import { assertConsentLive, bankFailure } from '../../lib/bankingest';
 import { ApiError, sendError, sendFailure } from '../../lib/errors';
 import { buildLogMatcher, LOG_RANGE, LOG_TAB, parseLogRows } from '../../lib/logtab';
 import { getSheetsForUser, listTabs, readRange } from '../../lib/sheets';
 import { getSupabase } from '../../lib/supabase';
 import { mockTransactions } from '../../lib/mockbank';
 import { requestNow } from '../../lib/testworld';
+import { queueRoute } from '../../lib/routes/queue';
 
 // How far back the queue looks. PSD2 banks serve at least 90 days without
 // re-authentication; 30 days comfortably covers "transactions since I last
@@ -36,6 +38,7 @@ interface QueueTransaction {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (req.query.action === 'queue') return queueRoute(req, res);
   try {
     if (req.method !== 'GET') {
       return sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method');
@@ -53,53 +56,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     res.status(200).json(await fetchUncategorized(user.userId, psuOf(req)));
   } catch (err) {
     if (err instanceof EnableBankingError) {
-      return sendEnableBankingError(res, err);
+      return sendFailure(res, bankFailure(err), 'transactions', 'Could not fetch transactions');
     }
     sendFailure(res, err, 'transactions', 'Could not fetch transactions');
   }
 }
 
-/**
- * The caller's IP (first hop of x-forwarded-for, which Vercel sets) and user
- * agent: this fetch is a person refreshing, not a background job. Never logged.
- */
-export function psuOf(req: Pick<VercelRequest, 'headers'>): Psu {
-  const header = (name: string) => {
-    const value = req.headers[name];
-    return Array.isArray(value) ? value[0] : value;
-  };
-  return { ipAddress: header('x-forwarded-for')?.split(',')[0]?.trim(), userAgent: header('user-agent') };
-}
-
-// Enable Banking failure mapping for the read path: 401 means our app JWT was
-// rejected (credential config), 403/404 mean the session no longer grants
-// access — the consent expired or was revoked at the bank, so the user must
-// reconnect. Sessions cannot be refreshed (see lib/enablebanking.ts).
-function sendEnableBankingError(res: VercelResponse, err: EnableBankingError): void {
-  const cause = err.detail ? `: ${err.detail}` : '';
-  if (err.status === 403 || err.status === 404) {
-    return sendError(
-      res,
-      401,
-      'BANK_TOKEN_EXPIRED',
-      'Bank consent has expired or was revoked — reconnect your bank',
-    );
-  }
-  if (err.status === 401) {
-    return sendError(
-      res,
-      500,
-      'SUPABASE_ERROR',
-      `Enable Banking rejected the app credentials (HTTP 401)${cause} — check ENABLE_BANKING_APP_ID and ENABLE_BANKING_PRIVATE_KEY`,
-    );
-  }
-  sendError(
-    res,
-    502,
-    'SUPABASE_ERROR',
-    `Enable Banking is unavailable — fetching transactions failed (HTTP ${err.status}), please try again`,
-  );
-}
 
 async function fetchUncategorized(
   userId: string,

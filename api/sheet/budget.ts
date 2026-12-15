@@ -13,6 +13,7 @@ import { sendError, sendFailure } from '../../lib/errors';
 import { findMonthTab, loadSheetConfig, resolveColumns, roundAmount, type SectionColumns } from '../../lib/saveflow';
 import { numberOrNull, scanSection } from '../../lib/sheetlayout';
 import { type CellValue, getSheetsForUser, listTabInfo, readRanges, SheetsError } from '../../lib/sheets';
+import { budgetsRoute } from '../../lib/routes/budgets';
 
 // Unlike structure.ts (which runs during onboarding), this endpoint reads the
 // sheet id from the caller's stored config — only `tab` comes from the query.
@@ -66,6 +67,7 @@ export interface ResolvedSection {
  * (e.g. Cash flow) cannot double-count the totals.
  */
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (req.query.action === 'budgets') return budgetsRoute(req, res);
   try {
     if (req.method !== 'GET' && req.method !== 'POST') {
       return sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method');

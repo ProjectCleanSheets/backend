@@ -13,6 +13,7 @@ import { sendError, sendFailure } from '../../lib/errors';
 import { LOG_RANGE, LOG_TAB, type LogEntry, parseLogRows } from '../../lib/logtab';
 import { addToActual, appendLogEntry, assertNotAlreadySaved, loadSheetConfig, locateActualCell, resolveSaveTab } from '../../lib/saveflow';
 import { deleteRow, getSheetsForUser, listTabInfo, readRange } from '../../lib/sheets';
+import { filingsRoute } from '../../lib/routes/filings';
 
 // `date` and `status` describe the queue entry being saved: together with
 // transactionId and amount they form the composite dedup key (banks reuse one
@@ -38,6 +39,7 @@ const undoSchema = z.object({
 });
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (req.query.action === 'filings') return filingsRoute(req, res);
   try {
     const user = await requireUser(req, res);
     if (!user) return;
