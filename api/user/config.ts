@@ -21,15 +21,26 @@ const columnMappingSchema = z.record(
   }),
 );
 
-const configUpdateSchema = z
+export const configUpdateSchema = z
   .object({
     sheetId: z.string().regex(SHEET_ID_PATTERN, 'Invalid Google Sheet ID'),
     columnMapping: columnMappingSchema,
+    currency: z.string().regex(/^[A-Z]{3}$/, 'Currency must be a three-letter code like "DKK"'),
   })
   .partial()
-  .refine((body) => body.sheetId !== undefined || body.columnMapping !== undefined, {
-    message: 'Provide sheetId and/or columnMapping',
+  .refine((body) => Object.values(body).some((v) => v !== undefined), {
+    message: 'Provide currency, sheetId and/or columnMapping',
   });
+
+const CONFIG_COLUMNS = 'sheet_id, column_mapping, currency';
+
+export function configBody(row: { sheet_id?: string | null; column_mapping?: unknown; currency?: string | null } | null) {
+  return {
+    currency: row?.currency ?? null,
+    sheetId: row?.sheet_id ?? null,
+    columnMapping: row?.column_mapping ?? null,
+  };
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   try {
@@ -51,17 +62,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 async function getConfig(userId: string, res: VercelResponse): Promise<void> {
   const { data, error } = await getSupabase()
     .from('users')
-    .select('sheet_id, column_mapping')
+    .select(CONFIG_COLUMNS)
     .eq('id', userId)
     .maybeSingle();
   if (error) {
     return sendError(res, 500, 'SUPABASE_ERROR', 'Could not load user config');
   }
 
-  res.status(200).json({
-    sheetId: data?.sheet_id ?? null,
-    columnMapping: data?.column_mapping ?? null,
-  });
+  res.status(200).json(configBody(data));
 }
 
 async function updateConfig(userId: string, req: VercelRequest, res: VercelResponse): Promise<void> {
@@ -77,19 +85,19 @@ async function updateConfig(userId: string, req: VercelRequest, res: VercelRespo
   if (parsed.data.columnMapping !== undefined) {
     update.column_mapping = parsed.data.columnMapping;
   }
+  if (parsed.data.currency !== undefined) {
+    update.currency = parsed.data.currency;
+  }
 
   const { data, error } = await getSupabase()
     .from('users')
     .update(update)
     .eq('id', userId)
-    .select('sheet_id, column_mapping')
+    .select(CONFIG_COLUMNS)
     .single();
   if (error) {
     return sendError(res, 500, 'SUPABASE_ERROR', 'Could not save user config');
   }
 
-  res.status(200).json({
-    sheetId: data.sheet_id ?? null,
-    columnMapping: data.column_mapping ?? null,
-  });
+  res.status(200).json(configBody(data));
 }

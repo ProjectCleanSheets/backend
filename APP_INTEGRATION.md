@@ -252,8 +252,9 @@ endpoints (§4).
 - `GET  /api/auth/bank/status` — bank consent health.
 
 **Config**
-- `GET  /api/user/config` — current `{ sheetId, columnMapping }` (null until set).
-- `POST /api/user/config` — set `sheetId` and/or `columnMapping`.
+- `GET  /api/user/config` — current `{ currency, sheetId, columnMapping }` (each null until set).
+- `POST /api/user/config` — set `currency` (three letters, e.g. `DKK`; onboarding sets it),
+  `sheetId` and/or `columnMapping` (the sheet fields go with the sheet in phase 7).
 
 **Sheet data**
 - `GET  /api/sheet/list` — the connected Google account's spreadsheets
@@ -390,6 +391,8 @@ show `message` only as a fallback. Codes:
 
 ## 9. Onboarding sequence (suggested)
 
+Today's production app (sheet era):
+
 1. Sign in (Google or Apple) → identity token → `POST /api/auth/session` → store
    the token pair (§4.1). On later launches, refresh instead of re-signing in.
 2. `POST /api/auth/google` → read `hasConfig` / `hasSheetsAccess`.
@@ -399,6 +402,18 @@ show `message` only as a fallback. Codes:
 6. Load data: `GET /api/sheet/budget`, `GET /api/transactions`.
 7. Provide, in Settings: bank status/reconnect, and **account deletion**
    (`DELETE /api/user/account`).
+
+The new app (budget API; phase 3 onward):
+
+1. Sign in with Apple (test profiles in the test world) → `POST /api/auth/session`.
+2. If no bank connection → run the bank consent flow (§5.1).
+3. If `GET /api/user/config` has no `currency` → pick one, `POST /api/user/config
+   { currency }`. Default it from the bank account's currency once known (the queue's
+   rows carry it after the first `GET /api/queue`).
+4. `GET /api/categories` (creates the five sections) → create categories.
+5. `POST /api/months { month, opening }` for the first month (the current one, or the
+   next from the 25th), then distribute the pot with `PATCH /api/budgets`.
+6. Then the queue (`GET /api/queue`) and filing (`/api/filings`).
 
 ## Test world (development only)
 
@@ -413,7 +428,9 @@ profile's access token and its refresh the same way.
 - **Sign in:** `POST /api/auth/session` with the JSON body `{ "testProfile": "owner-test" }`
   (or `"friend-test"`) and no identity token. The profile is created already set up:
   `POST /api/auth/google` reports `hasSheetsAccess`/`hasConfig` true, the bank status is
-  healthy, and `GET /api/user/config` returns a column mapping. `provider` is `"test"`.
+  healthy, and `GET /api/user/config` returns a column mapping. Its `currency` stays
+  null until set (a reset clears it), so the currency step of onboarding can be walked.
+  `provider` is `"test"`.
 - **Reset:** the same request with `"reset": true` first wipes everything stored for the
   profile, so it starts afresh with a new `userId`. Its other sessions can't renew (refresh
   answers `401 SESSION_EXPIRED`); an access token already issued works until it expires (≤ 1 h).
