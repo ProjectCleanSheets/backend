@@ -441,6 +441,12 @@ backend refuses a test profile's access token and its refresh the same way.
     test clock. They also have currency DKK and seven categories (Salary; Groceries,
     Transport, Eating out; Rent, Internet; Buffer), filled only when missing, so they land
     past onboarding.
+  - They also have a month open. The first sign-in (or the first after a reset) starts the
+    month of the test clock with a carry-in of 14,000.00 and budgets on the test categories
+    (Groceries 3,000, Transport 600, Eating out 800, Rent 7,500, Internet 249, Buffer 1,000;
+    left to budget 851). A month is started only when the profile has none, so moving the
+    clock later doesn't open another one. Each sign-in fills a test category's budget in
+    the latest month only when it has none there; changed budgets stay.
   - `new-test` arrives with nothing, like a fresh install: no bank, no sheet config
     (`hasConfig` false), no currency, no categories, no month. Signing in again keeps what
     it has connected since; a reset clears it.

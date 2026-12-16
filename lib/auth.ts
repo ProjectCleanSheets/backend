@@ -1,6 +1,7 @@
 import { createHmac, createPublicKey, createVerify, hkdfSync, timingSafeEqual } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { deleteStoredData } from './accountdata';
+import { currentMonth } from './danishmonth';
 import { sendError } from './errors';
 import { OAuth2Client } from 'google-auth-library';
 import { encryptToken, loadEncryptionKey } from './crypto';
@@ -289,8 +290,8 @@ async function resolveUserId(provider: AuthProvider, subject: string): Promise<s
 
 /**
  * Signs in a test-world profile. `owner-test` and `friend-test` are set up again on
- * every sign-in (a stand-in sheet config and a mock bank consent), so the app lands
- * on the queue; `new-test` is left as it is, so a fresh or reset one has no bank and
+ * every sign-in (a stand-in sheet config, a mock bank consent, a currency, categories
+ * and a month with budgets, each only where missing), so the app lands on the queue; `new-test` is left as it is, so a fresh or reset one has no bank and
  * onboarding connects one through the mock consent. The consent runs from the test clock's `now`, so a profile
  * signed in on a moved clock starts with a healthy bank, and moving the clock far
  * enough later shows the expiry. The caller must have checked `testWorldEnabled()`.
@@ -305,6 +306,7 @@ export async function signInTestProfile(profile: TestProfile, now: Date): Promis
   }
   if (profile !== 'new-test') {
     await setUpBudget(userId, sections.data as { id: string; kind: string }[]);
+    await startTestMonth(userId, now);
   }
   return { userId, provider: 'test' };
 }
@@ -346,6 +348,55 @@ async function setUpBudget(userId: string, sections: { id: string; kind: string 
         throw new Error(`test profile setup failed: ${created.error.message}`);
       }
     }
+  }
+}
+
+/** What a set-up profile's first month starts with: a carry-in and budgets by name. */
+const TEST_OPENING = 14000;
+const TEST_BUDGETS: Record<string, number> = {
+  Groceries: 3000,
+  Transport: 600,
+  'Eating out': 800,
+  Rent: 7500,
+  Internet: 249,
+  Buffer: 1000,
+};
+
+/**
+ * A set-up profile has a month open, the month of the test clock's `now`, so the
+ * Budget screen has something to show. The month is started only when the profile
+ * has none, and a test category gets its budget only when it has none in that month:
+ * months and budgets changed while testing stay as they are, and a setup cut short
+ * by a sign-in at the same moment is finished by the next one.
+ */
+async function startTestMonth(userId: string, now: Date): Promise<void> {
+  const db = getSupabase();
+  const latest = await db.from('months').select('id').eq('user_id', userId).order('month', { ascending: false }).limit(1).maybeSingle();
+  if (latest.error) throw new Error(`test profile setup failed: ${latest.error.message}`);
+  let monthId = latest.data?.id as string | undefined;
+  if (!monthId) {
+    const month = currentMonth(now);
+    const started = await db.rpc('start_month', { p_user: userId, p_month: month, p_opening: TEST_OPENING });
+    monthId = started.error ? undefined : (started.data as string | null) ?? undefined;
+    if (!monthId) {
+      const row = await db.from('months').select('id').eq('user_id', userId).eq('month', month).maybeSingle();
+      // A refusal with the month there is a sign-in at the same moment that started it first.
+      if (!row.data) throw new Error(`test profile setup failed: ${started.error?.message ?? row.error?.message ?? 'no month'}`);
+      monthId = row.data.id as string;
+    }
+  }
+  const [categories, budgets] = await Promise.all([
+    db.from('categories').select('id, name').eq('user_id', userId).is('archived_at', null),
+    db.from('month_budgets').select('category_id').eq('user_id', userId).eq('month_id', monthId),
+  ]);
+  if (categories.error) throw new Error(`test profile setup failed: ${categories.error.message}`);
+  if (budgets.error) throw new Error(`test profile setup failed: ${budgets.error.message}`);
+  const budgeted = new Set((budgets.data ?? []).map((b) => b.category_id as string));
+  for (const category of categories.data ?? []) {
+    const amount = TEST_BUDGETS[category.name as string];
+    if (amount === undefined || budgeted.has(category.id as string)) continue;
+    const set = await db.rpc('set_budget', { p_user: userId, p_month: monthId, p_category: category.id, p_amount: amount });
+    if (set.error) throw new Error(`test profile setup failed: ${set.error.message}`);
   }
 }
 

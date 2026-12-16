@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { apiErrorFor, camel, latestStartable, moneySchema, monthSchema, nextMonth, parse, requireBudgetUser } from '../lib/budgetdb';
+import { apiErrorFor, camel, moneySchema, monthSchema, parse, requireBudgetUser } from '../lib/budgetdb';
 import { perCategory } from '../lib/routes/budgets';
 import { queueRefreshError } from '../lib/routes/queue';
 import { ApiError } from '../lib/errors';
@@ -27,19 +27,6 @@ describe('months', () => {
     for (const bad of ['2027-01-02', '2027-13-01', '2027-1-01', 'January']) {
       assert.equal(monthSchema.safeParse(bad).success, false, bad);
     }
-  });
-
-  test('the current month can be started, and from the 25th in Denmark the next one too', () => {
-    assert.equal(latestStartable(new Date('2027-01-10T12:00:00Z')), '2027-01-01');
-    assert.equal(latestStartable(new Date('2027-01-24T22:59:00Z')), '2027-01-01', '23:59 on the 24th in Denmark');
-    assert.equal(latestStartable(new Date('2027-01-24T23:00:00Z')), '2027-02-01', 'midnight on the 25th');
-    assert.equal(latestStartable(new Date('2026-12-26T12:00:00Z')), '2027-01-01', 'across the year');
-    assert.equal(latestStartable(new Date('2026-12-31T23:30:00Z')), '2027-01-01', 'already January in Denmark');
-  });
-
-  test('the next month rolls over the year', () => {
-    assert.equal(nextMonth('2026-12-01'), '2027-01-01');
-    assert.equal(nextMonth('2027-01-01'), '2027-02-01');
   });
 });
 
