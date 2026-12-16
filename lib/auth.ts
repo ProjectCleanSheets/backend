@@ -290,8 +290,8 @@ async function resolveUserId(provider: AuthProvider, subject: string): Promise<s
 
 /**
  * Signs in a test-world profile. `owner-test` and `friend-test` are set up again on
- * every sign-in (a stand-in sheet config and a mock bank consent), so the app lands
- * on the queue; `new-test` is left as it is, so a fresh or reset one has no bank and
+ * every sign-in (a stand-in sheet config, a mock bank consent, a currency, categories
+ * and a month with budgets, each only where missing), so the app lands on the queue; `new-test` is left as it is, so a fresh or reset one has no bank and
  * onboarding connects one through the mock consent. The consent runs from the test clock's `now`, so a profile
  * signed in on a moved clock starts with a healthy bank, and moving the clock far
  * enough later shows the expiry. The caller must have checked `testWorldEnabled()`.
@@ -352,8 +352,8 @@ async function setUpBudget(userId: string, sections: { id: string; kind: string 
 }
 
 /** What a set-up profile's first month starts with: a carry-in and budgets by name. */
-export const TEST_OPENING = 14000;
-export const TEST_BUDGETS: Record<string, number> = {
+const TEST_OPENING = 14000;
+const TEST_BUDGETS: Record<string, number> = {
   Groceries: 3000,
   Transport: 600,
   'Eating out': 800,
@@ -377,10 +377,13 @@ async function startTestMonth(userId: string, now: Date): Promise<void> {
   if (!monthId) {
     const month = currentMonth(now);
     const started = await db.rpc('start_month', { p_user: userId, p_month: month, p_opening: TEST_OPENING });
-    const row = await db.from('months').select('id').eq('user_id', userId).eq('month', month).maybeSingle();
-    // A refusal with the month there is a sign-in at the same moment that started it first.
-    if (!row.data) throw new Error(`test profile setup failed: ${started.error?.message ?? row.error?.message ?? 'no month'}`);
-    monthId = row.data.id as string;
+    monthId = started.error ? undefined : (started.data as string | null) ?? undefined;
+    if (!monthId) {
+      const row = await db.from('months').select('id').eq('user_id', userId).eq('month', month).maybeSingle();
+      // A refusal with the month there is a sign-in at the same moment that started it first.
+      if (!row.data) throw new Error(`test profile setup failed: ${started.error?.message ?? row.error?.message ?? 'no month'}`);
+      monthId = row.data.id as string;
+    }
   }
   const [categories, budgets] = await Promise.all([
     db.from('categories').select('id, name').eq('user_id', userId).is('archived_at', null),

@@ -14,8 +14,17 @@ describe('the current month in Denmark', () => {
     assert.equal(currentMonth(new Date('2027-06-30T22:30:00Z')), '2027-07-01');
     assert.equal(currentMonth(new Date('2027-06-30T21:30:00Z')), '2027-06-01');
   });
-  test('the next month and the startable one still agree with it', () => {
-    assert.equal(nextMonth(currentMonth(new Date('2026-12-15T12:00:00Z'))), '2027-01-01');
-    assert.equal(latestStartable(new Date('2026-12-15T12:00:00Z')), '2026-12-01');
+
+  test('the current month can be started, and from the 25th in Denmark the next one too', () => {
+    assert.equal(latestStartable(new Date('2027-01-10T12:00:00Z')), '2027-01-01');
+    assert.equal(latestStartable(new Date('2027-01-24T22:59:00Z')), '2027-01-01', '23:59 on the 24th in Denmark');
+    assert.equal(latestStartable(new Date('2027-01-24T23:00:00Z')), '2027-02-01', 'midnight on the 25th');
+    assert.equal(latestStartable(new Date('2026-12-26T12:00:00Z')), '2027-01-01', 'across the year');
+    assert.equal(latestStartable(new Date('2026-12-31T23:30:00Z')), '2027-01-01', 'already January in Denmark');
+  });
+
+  test('the next month rolls over the year', () => {
+    assert.equal(nextMonth('2026-12-01'), '2027-01-01');
+    assert.equal(nextMonth('2027-01-01'), '2027-02-01');
   });
 });

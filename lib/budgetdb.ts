@@ -4,7 +4,6 @@ import { type AuthedUser, requireUser } from './auth';
 import { ApiError, sendError } from './errors';
 import { getSupabase } from './supabase';
 import { testWorldEnabled } from './testworld';
-export { latestStartable, nextMonth } from './danishmonth';
 
 // Calling the budget functions in the database, and the input shapes the budget routes
 // share. Every function takes the verified caller's user id first and touches only

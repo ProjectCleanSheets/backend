@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { call, camel, latestStartable, moneySchema, monthSchema, nextMonth, parse, requireBudgetUser } from '../budgetdb';
+import { call, camel, moneySchema, monthSchema, parse, requireBudgetUser } from '../budgetdb';
+import { latestStartable, nextMonth } from '../danishmonth';
 import { ApiError, sendError, sendFailure } from '../errors';
 import { requestNow } from '../testworld';
 
