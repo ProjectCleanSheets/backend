@@ -24,7 +24,7 @@ describe('test world switch', () => {
     assert.equal(testWorldEnabled({ ...DEV, VERCEL_ENV: undefined }), true);
   });
 
-  test('only the two named profiles exist', () => {
+  test('only the named profiles exist', () => {
     assert.equal(isTestProfile('owner-test'), true);
     assert.equal(isTestProfile('friend-test'), true);
     assert.equal(isTestProfile('new-test'), true);

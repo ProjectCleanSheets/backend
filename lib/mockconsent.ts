@@ -20,9 +20,15 @@ export async function startMockConsent(
   country: string | undefined,
   now: Date,
 ): Promise<string> {
-  if (!bank || !country || !testBanks(country).some((b) => b.name === bank)) {
+  // No bank named (today's Connect and Renew buttons send none) means the first mock bank.
+  bank ??= testBanks('DK')[0].name;
+  country ??= 'DK';
+  if (!testBanks(country).some((b) => b.name === bank)) {
     throw new ApiError(400, 'INVALID_REQUEST', 'Pick one of the mock banks from GET /api/auth/bank/banks');
   }
+  // The address the app reached this server at: localhost on the simulator, the
+  // Mac's LAN address from a phone. Test world only, and the URL goes back to the
+  // caller, whose finalize is bound to them.
   const origin = `http://${req.headers.host ?? 'localhost:3000'}`;
   if (bank === DECLINING_TEST_BANK) return `${origin}${CALLBACK_PATH}?test=declined`;
   const minted = await mintPendingGrant('bank_pending_sessions', userId, {

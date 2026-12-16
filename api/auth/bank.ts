@@ -64,7 +64,8 @@ const startQuerySchema = z.object({
     .optional(),
   country: z
     .string()
-    .regex(/^[A-Z]{2}$/, 'country must be a two-letter ISO code like "DK"')
+    .transform((value) => value.trim().toUpperCase())
+    .pipe(z.string().regex(/^[A-Z]{2}$/, 'country must be a two-letter ISO code like "DK"'))
     .optional(),
 });
 

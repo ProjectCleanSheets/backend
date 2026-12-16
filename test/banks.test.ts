@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { bankChoices, consentDays, EnableBankingError } from '../lib/enablebanking';
-import { mockCallbackTarget } from '../lib/mockconsent';
+import { mockCallbackTarget, startMockConsent } from '../lib/mockconsent';
+import { ApiError } from '../lib/errors';
+import type { VercelRequest } from '@vercel/node';
 import { enableBankingFailure } from '../lib/enablebankingerror';
 import { DECLINING_TEST_BANK, parseCountry, testBanks } from '../lib/routes/banks';
 
@@ -49,7 +51,7 @@ describe('the consent asked of a bank', () => {
     try {
       assert.equal(consentDays(null), 90);
       assert.equal(consentDays(180), 90);
-      assert.equal(consentDays(30), 30);
+      assert.ok(consentDays(30) < 30 && consentDays(30) > 29.99, 'just under the bank\'s limit');
     } finally {
       if (saved !== undefined) process.env.ENABLE_BANKING_CONSENT_DAYS = saved;
     }
@@ -68,6 +70,17 @@ describe('the mock bank consent', () => {
     assert.equal(mockCallbackTarget({ test_handle: 'h-1' }, app), `${app}?status=success&handle=h-1`);
     assert.equal(mockCallbackTarget({ test: 'declined' }, app), `${app}?status=denied`);
     assert.equal(mockCallbackTarget({ code: 'real', state: 's' }, app), null, 'a real callback is left alone');
+  });
+
+  test('only a mock bank can be picked', async () => {
+    const req = { headers: { host: 'localhost:3000' } } as unknown as VercelRequest;
+    const now = new Date('2027-01-10T12:00:00Z');
+    for (const bank of ['Danske Bank', 'Nope']) {
+      await assert.rejects(startMockConsent(req, 'u', bank, 'DK', now),
+        (err) => err instanceof ApiError && err.status === 400, bank);
+    }
+    assert.equal(await startMockConsent(req, 'u', DECLINING_TEST_BANK, 'DK', now),
+      'http://localhost:3000/auth/bank/callback?test=declined');
   });
 
   test('one mock bank declines, so the refusal can be walked', () => {

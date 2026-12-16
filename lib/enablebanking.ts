@@ -215,8 +215,13 @@ export async function startAuthSession(state: string, aspsp: Aspsp, maxDays: num
 /** The consent asked for: ours, or less when the bank grants no longer (it refuses more). */
 export function consentDays(bankMaxDays: number | null): number {
   const ours = consentValidityDays();
-  return bankMaxDays === null ? ours : Math.min(ours, bankMaxDays);
+  if (bankMaxDays === null || bankMaxDays >= ours) return ours;
+  // A little under the bank's limit, so a clock a few minutes ahead of the bank's
+  // can't push the request over it.
+  return bankMaxDays - CAP_MARGIN_DAYS;
 }
+
+const CAP_MARGIN_DAYS = 10 / (24 * 60);
 
 /** A bank the user can pick, as Enable Banking lists it for one country. */
 export interface BankChoice {
