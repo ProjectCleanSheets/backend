@@ -167,11 +167,16 @@ describe('archiving in an open month', () => {
   test('touches only the caller\'s own budgets', async () => {
     const mine = await userWithSections('archive-mine');
     const theirs = await userWithSections('archive-theirs');
-    const gym = await create(mine.user, mine.section('expenses'), 'Gym');
+    const myGym = await create(mine.user, mine.section('expenses'), 'Gym');
+    const theirGym = await create(theirs.user, theirs.section('expenses'), 'Gym');
     const myMonth = await newMonth(mine.user);
-    await t.pg.query(`select set_budget($1, $2, $3, 300)`, [mine.user, myMonth, gym]);
-    await t.refused(`select archive_category($1, $2)`, [theirs.user, gym], /category not found/);
-    assert.equal(await budgetIn(myMonth, gym), '300.00');
+    const theirMonth = await newMonth(theirs.user);
+    await t.pg.query(`select set_budget($1, $2, $3, 300)`, [mine.user, myMonth, myGym]);
+    await t.pg.query(`select set_budget($1, $2, $3, 400)`, [theirs.user, theirMonth, theirGym]);
+    await t.refused(`select archive_category($1, $2)`, [theirs.user, myGym], /category not found/);
+    await t.pg.query(`select archive_category($1, $2)`, [mine.user, myGym]);
+    assert.equal(await budgetIn(myMonth, myGym), undefined);
+    assert.equal(await budgetIn(theirMonth, theirGym), '400.00', 'another user\'s open month is untouched');
   });
 });
 

@@ -77,11 +77,12 @@ describe('starting months', () => {
     await u.file(await u.transaction(28500, '2027-01-25'), jan, salary, 28500);
     await u.file(await u.transaction(-2400, '2027-01-10'), jan, food, -2400);
     await u.file(await u.transaction(-9000, '2027-01-01'), jan, rent, -9000);
+    await u.file(await u.transaction(-150, '2027-01-12'), jan, gym, -150);
     await t.pg.query(`select archive_category($1, $2)`, [u.user, gym]);
 
     const feb = await u.start('2027-02-01');
     const s = await u.summary('2027-02');
-    assert.equal(s.carry_in, '17600.00'); // 500 + 28500 − 2400 − 9000
+    assert.equal(s.carry_in, '17450.00'); // 500 + 28500 − 2400 − 9000 − 150
     const placeholders = await t.rows<{ category_id: string; amount: string; confirmed: boolean }>(
       `select category_id, amount, confirmed from month_budgets where month_id = $1 order by amount`, [feb]);
     assert.deepEqual(placeholders, [
@@ -90,7 +91,7 @@ describe('starting months', () => {
     ]);
     assert.equal(s.budgeted, '12000.00', 'placeholders count as budgeted');
     assert.equal(s.unconfirmed, 2);
-    assert.equal(s.available, '5600.00');
+    assert.equal(s.available, '5450.00');
   });
 
   test('an unknown user is refused', async () => {
