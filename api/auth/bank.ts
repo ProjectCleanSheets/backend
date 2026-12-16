@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createOAuthState, requireUser, verifyOAuthState } from '../../lib/auth';
 import { MS_PER_DAY } from '../../lib/constants';
 import { encryptToken } from '../../lib/crypto';
+import { enableBankingFailure } from '../../lib/enablebankingerror';
 import {
   defaultAspsp,
   EnableBankingError,
@@ -15,6 +16,7 @@ import {
   HANDLE_MAX_LENGTH,
   mintPendingGrant,
 } from '../../lib/pendinggrants';
+import { banksRoute } from '../../lib/routes/banks';
 import { getSupabase } from '../../lib/supabase';
 import { requestNow } from '../../lib/testworld';
 import { toWholeSecondISO } from '../../lib/time';
@@ -65,6 +67,7 @@ const startQuerySchema = z.object({
 });
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (req.query.action === 'banks') return banksRoute(req, res);
   try {
     if (req.method === 'GET' && req.query.action === 'callback') {
       return await handleCallback(req, res);
@@ -83,7 +86,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     // EnableBankingError carries only status + path + short reason — safe to log, never tokens.
     console.error('auth/bank failed:', err instanceof Error ? err.message : String(err));
     if (err instanceof EnableBankingError) {
-      return sendEnableBankingError(res, err);
+      const step = err.path === '/auth' ? 'starting bank authorization' : 'completing bank authorization';
+      const failure = enableBankingFailure(err, step);
+      return sendError(res, failure.status, failure.code, failure.message);
     }
     sendError(res, 500, 'SUPABASE_ERROR', configHint(err) ?? 'Bank connection failed, please try again');
   }
@@ -100,36 +105,6 @@ function configHint(err: unknown): string | null {
   return null;
 }
 
-// Maps Enable Banking failures so the message pinpoints step and cause:
-// 401/403 = our app credentials, other 4xx = the request we built (unknown
-// bank, expired auth code), 5xx = Enable Banking itself.
-function sendEnableBankingError(res: VercelResponse, err: EnableBankingError): void {
-  const step = err.path === '/auth' ? 'starting bank authorization' : 'completing bank authorization';
-  const cause = err.detail ? `: ${err.detail}` : '';
-  if (err.status === 401 || err.status === 403) {
-    return sendError(
-      res,
-      500,
-      'SUPABASE_ERROR',
-      `Enable Banking rejected the app credentials while ${step} (HTTP ${err.status})${cause} — check ENABLE_BANKING_APP_ID and ENABLE_BANKING_PRIVATE_KEY`,
-    );
-  }
-  if (err.status < 500) {
-    return sendError(
-      res,
-      400,
-      'INVALID_REQUEST',
-      `Enable Banking rejected ${step} (HTTP ${err.status})${cause}`,
-    );
-  }
-  sendError(
-    res,
-    502,
-    'SUPABASE_ERROR',
-    `Enable Banking is unavailable — ${step} failed (HTTP ${err.status}), please try again`,
-  );
-}
-
 /**
  * GET /api/auth/bank — starts the Enable Banking consent flow and returns the
  * URL the iOS app opens in ASWebAuthenticationSession.
@@ -138,7 +113,7 @@ async function startConnect(req: VercelRequest, res: VercelResponse): Promise<vo
   const user = await requireUser(req, res);
   if (!user) return;
   if (user.provider === 'test') {
-    return sendError(res, 400, 'INVALID_REQUEST', 'Test profiles use the mock bank and have no Google Sheet');
+    return sendError(res, 400, 'INVALID_REQUEST', 'Test profiles use the mock bank and connect no real bank');
   }
 
   const parsed = startQuerySchema.safeParse(req.query);
@@ -224,7 +199,7 @@ async function handleFinalize(req: VercelRequest, res: VercelResponse): Promise<
   const user = await requireUser(req, res);
   if (!user) return;
   if (user.provider === 'test') {
-    return sendError(res, 400, 'INVALID_REQUEST', 'Test profiles use the mock bank and have no Google Sheet');
+    return sendError(res, 400, 'INVALID_REQUEST', 'Test profiles use the mock bank and connect no real bank');
   }
 
   const parsed = finalizeSchema.safeParse(req.body);

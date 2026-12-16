@@ -212,6 +212,29 @@ export async function startAuthSession(state: string, aspsp: Aspsp): Promise<str
   return data.url;
 }
 
+/** A bank the user can pick, as Enable Banking lists it for one country. */
+export interface BankChoice {
+  name: string;
+  country: string;
+  logo: string | null;
+}
+
+/** The banks a person can connect in one country (GET /aspsps), by name. */
+export async function listBanks(country: string): Promise<BankChoice[]> {
+  const data = await get<{ aspsps?: unknown }>('/aspsps', { country, psu_type: 'personal' });
+  return bankChoices(data.aspsps);
+}
+
+/** Enable Banking's bank list as choices: unreadable entries dropped, by name (Danish order puts Æ, Ø, Å last). */
+export function bankChoices(aspsps: unknown): BankChoice[] {
+  if (!Array.isArray(aspsps)) return [];
+  return (aspsps as { name?: unknown; country?: unknown; logo?: unknown }[])
+    .filter((a): a is { name: string; country: string; logo?: unknown } =>
+      typeof a.name === 'string' && typeof a.country === 'string')
+    .map((a) => ({ name: a.name, country: a.country, logo: typeof a.logo === 'string' ? a.logo : null }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'da'));
+}
+
 /** Exchanges the callback auth code for a session (see BankSession on refresh). */
 export async function exchangeCode(code: string): Promise<BankSession> {
   const data = await post<{ session_id: string; access: { valid_until: string } }>('/sessions', {

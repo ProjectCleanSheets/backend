@@ -247,12 +247,16 @@ endpoints (§4).
 - `POST /api/auth/google` — setup state (`hasConfig`, `hasSheetsAccess`).
 - `GET  /api/auth/google?action=start` → Google Sheets consent URL.
 - `POST /api/auth/google/finalize` — finalize Sheets consent (§5.2).
-- `GET  /api/auth/bank` → bank consent URL.
+- `GET  /api/auth/bank/banks?country=DK` → `{ banks: [{ name, country, logo }] }`, by name,
+  for the bank picker, in Danish name order; may be empty (a test profile gets a fixed list
+  of mock banks).
+- `GET  /api/auth/bank?bank=<name>&country=<CC>` → bank consent URL for the picked bank.
 - `POST /api/auth/bank/finalize` — finalize bank consent (§5.1).
 - `GET  /api/auth/bank/status` — bank consent health.
 
 **Config**
-- `GET  /api/user/config` — current `{ currency, sheetId, columnMapping }` (each null until set).
+- `GET  /api/user/config` — current `{ currency, suggestedCurrency, sheetId, columnMapping }`
+  (each null until set; `suggestedCurrency` is the bank account's while `currency` is null).
 - `POST /api/user/config` — set `currency` (three letters, e.g. `DKK`; onboarding sets it),
   `sheetId` and/or `columnMapping` (the sheet fields go with the sheet in phase 7).
 
@@ -406,10 +410,12 @@ Today's production app (sheet era):
 The new app (budget API; phase 3 onward):
 
 1. Sign in with Apple (test profiles in the test world) → `POST /api/auth/session`.
-2. If no bank connection → run the bank consent flow (§5.1).
-3. If `GET /api/user/config` has no `currency` → pick one, `POST /api/user/config
-   { currency }`. Default it from the bank account's currency once known (the queue's
-   rows carry it after the first `GET /api/queue`).
+2. If no bank connection → pick a country and a bank (`GET /api/auth/bank/banks`), then
+   run the bank consent flow (§5.1) with that bank.
+3. `GET /api/queue` once, so the account is stored. Then, while `GET /api/user/config`
+   has no `currency`, show the currency picker preselected with its `suggestedCurrency`
+   (the account's) and save the choice with `POST /api/user/config { currency }`. A null
+   `currency` means the step isn't done.
 4. `GET /api/categories` (creates the five sections) → create categories.
 5. `POST /api/months { month, opening }` for the first month (the current one, or the
    next from the 25th), then distribute the pot with `PATCH /api/budgets`.
@@ -429,7 +435,8 @@ profile's access token and its refresh the same way.
   (or `"friend-test"`) and no identity token. The profile is created already set up:
   `POST /api/auth/google` reports `hasSheetsAccess`/`hasConfig` true, the bank status is
   healthy, and `GET /api/user/config` returns a column mapping. Its `currency` stays
-  null until set (a reset clears it), so the currency step of onboarding can be walked.
+  null until set (a reset clears it), with `suggestedCurrency` DKK after the first queue
+  fetch, so the currency step of onboarding can be walked.
   `provider` is `"test"`.
 - **Reset:** the same request with `"reset": true` first wipes everything stored for the
   profile, so it starts afresh with a new `userId`. Its other sessions can't renew (refresh

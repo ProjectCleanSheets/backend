@@ -219,3 +219,4 @@ describe('ingest', () => {
     await t.refused(`select ingest_bank('00000000-0000-0000-0000-000000000000', '[]'::jsonb, null)`, [], /user not found/);
   });
 });
+

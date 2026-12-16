@@ -17,6 +17,10 @@
       "destination": "/api/auth/bank?action=callback"
     },
     {
+      "source": "/api/auth/bank/banks",
+      "destination": "/api/auth/bank?action=banks"
+    },
+    {
       "source": "/api/auth/bank/status",
       "destination": "/api/auth/bank?action=status"
     },

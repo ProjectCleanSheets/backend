@@ -98,6 +98,7 @@
         "type": "object",
         "properties": {
           "currency": { "type": "string", "nullable": true, "description": "Three-letter code (DKK). Null until onboarding sets it; the budget API's stillReserved needs it" },
+          "suggestedCurrency": { "type": "string", "nullable": true, "description": "While currency is null: the bank account's currency (from the last bank fetch), to preselect in the picker. Null once a currency is set, or before the first fetch" },
           "sheetId": { "type": "string", "nullable": true },
           "columnMapping": {
             "allOf": [{ "$ref": "#/components/schemas/ColumnMapping" }],
@@ -1783,6 +1784,48 @@
               "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
             }
           }
+        }
+      }
+    },
+    "/api/auth/bank/banks": {
+      "get": {
+        "tags": ["auth"],
+        "summary": "Banks to pick from in one country",
+        "description": "The banks a person can connect in the country (any case), sorted by name in Danish order, for the onboarding picker. Can be empty for a country Enable Banking does not cover. A test profile gets a fixed list of mock banks (it still connects only the mock bank, in DKK). Rewritten to /api/auth/bank?action=banks.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "country", "in": "query", "required": true, "schema": { "type": "string", "pattern": "^[A-Z]{2}$" }, "example": "DK" }
+        ],
+        "responses": {
+          "200": {
+            "description": "The banks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["banks"],
+                  "properties": {
+                    "banks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["name", "country", "logo"],
+                        "properties": {
+                          "name": { "type": "string", "description": "Pass as `bank` to GET /api/auth/bank" },
+                          "country": { "type": "string" },
+                          "logo": { "type": "string", "nullable": true, "description": "Image URL" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Missing or malformed country", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "401": { "description": "Missing or invalid access token", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "500": { "description": "Enable Banking rejected our app credentials (a server fault)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "502": { "description": "Enable Banking could not be reached", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         }
       }
     },
