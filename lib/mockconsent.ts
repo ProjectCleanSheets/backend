@@ -34,6 +34,8 @@ export async function startMockConsent(
   const minted = await mintPendingGrant('bank_pending_sessions', userId, {
     session_ciphertext: encryptToken('mock-bank'),
     valid_until: testConsentExpiry(now),
+    bank_name: bank,
+    bank_country: country,
   });
   if ('error' in minted) throw new ApiError(500, 'SUPABASE_ERROR', 'Could not start the mock bank consent');
   return `${origin}${CALLBACK_PATH}?test_handle=${encodeURIComponent(minted.handle)}`;

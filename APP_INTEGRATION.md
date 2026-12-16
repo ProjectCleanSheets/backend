@@ -178,7 +178,9 @@ Use `ASWebAuthenticationSession` for the browser step, with callback scheme
 
 Then check the consent's **stored expiry** anytime with
 `GET /api/auth/bank/status` →
-`{ status: "healthy" | "expiring" | "expired", expiresAt, renewAvailable }`.
+`{ status: "healthy" | "expiring" | "expired", expiresAt, renewAvailable, bank }`.
+`bank` is `{ name, country }` of the bank last connected (or null): Renew passes it as
+`?bank=&country=`, so it reaches the right bank after a reinstall or on another phone.
 
 ⚠️ **`healthy` describes a date, not a working connection.** This endpoint reads
 `bank_token_expiry` and does date arithmetic; Enable Banking is never asked

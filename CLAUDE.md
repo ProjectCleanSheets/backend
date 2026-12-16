@@ -333,6 +333,7 @@ Users table keyed to a provider-agnostic internal identity (task 16). Stores:
 - `bank_access_token` — encrypted
 - `bank_refresh_token` — encrypted
 - `bank_token_expiry`
+- `bank_name`, `bank_country` — the bank the consent was started with (as the bank list names it); Renew goes back to it. Null for a consent from before they were stored
 - `google_refresh_token` — encrypted; the Google Sheets consent, decoupled from login
   (an Apple-login user connects a Google account here; it need not match any login)
 - `created_at`, `updated_at`

@@ -4,6 +4,7 @@ import { deleteStoredData } from './accountdata';
 import { sendError } from './errors';
 import { OAuth2Client } from 'google-auth-library';
 import { encryptToken, loadEncryptionKey } from './crypto';
+import { aspspFrom, type Aspsp } from './enablebanking';
 import { verifyAccessToken } from './session';
 import { getSupabase } from './supabase';
 import { type TestProfile } from './testworld';
@@ -357,6 +358,8 @@ async function connectTestProfile(userId: string, now: Date): Promise<void> {
       column_mapping: TEST_COLUMN_MAPPING,
       bank_access_token: encryptToken('mock-bank'),
       bank_token_expiry: testConsentExpiry(now),
+      bank_name: 'Mock Bank',
+      bank_country: 'DK',
       updated_at: new Date().toISOString(),
     })
     .eq('id', userId);
@@ -415,15 +418,23 @@ function sign(payload: string): string {
 
 // Binds the consent flow to the internal user id (any provider), not to a Google
 // account — Apple users connect Google Sheets too.
-export function createOAuthState(userId: string): string {
+export function createOAuthState(userId: string, bank?: Aspsp): string {
   const payload = Buffer.from(
-    JSON.stringify({ sub: userId, exp: Math.floor(Date.now() / 1000) + STATE_TTL_SECONDS }),
+    JSON.stringify({ sub: userId, exp: Math.floor(Date.now() / 1000) + STATE_TTL_SECONDS, ...(bank ? { bank } : {}) }),
   ).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 
 /** Returns the internal user id the state was issued for, or null if invalid/expired. */
 export function verifyOAuthState(state: string): string | null {
+  return readOAuthState(state)?.userId ?? null;
+}
+
+/**
+ * The user and, for a bank consent, the bank the consent was started with: signed,
+ * so the callback stores the bank the user picked under the name the bank list uses.
+ */
+export function readOAuthState(state: string): { userId: string; bank: Aspsp | null } | null {
   const [payload, signature] = state.split('.');
   if (!payload || !signature) {
     return null;
@@ -441,7 +452,7 @@ export function verifyOAuthState(state: string): string | null {
     if (parsed.exp < Math.floor(Date.now() / 1000)) {
       return null;
     }
-    return parsed.sub;
+    return { userId: parsed.sub, bank: aspspFrom(parsed.bank?.name, parsed.bank?.country) };
   } catch {
     return null;
   }

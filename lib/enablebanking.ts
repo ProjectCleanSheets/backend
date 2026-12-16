@@ -44,6 +44,11 @@ export interface Aspsp {
   country: string;
 }
 
+/** A bank from two stored or decoded values, when both are non-empty strings. */
+export function aspspFrom(name: unknown, country: unknown): Aspsp | null {
+  return typeof name === 'string' && typeof country === 'string' && name && country ? { name, country } : null;
+}
+
 // Enable Banking does not issue refresh tokens: POST /sessions returns a
 // session_id that stays valid until access.valid_until, and an expired session
 // cannot be refreshed — the user must re-run the consent flow. Callers detect
