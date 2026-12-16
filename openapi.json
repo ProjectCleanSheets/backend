@@ -3156,7 +3156,7 @@
           "budget"
         ],
         "summary": "Archive a category",
-        "description": "Never deleted: past months keep it; new filings into it are refused except in months where it already has some. Test world only until the real-bank trial: 404 elsewhere.",
+        "description": "Never deleted: past months keep it; new filings into it are refused except in months where it already has some. Its budget in an open month with nothing filed into it is dropped, so that money is free to budget again. Test world only until the real-bank trial: 404 elsewhere.",
         "security": [
           {
             "accessToken": []

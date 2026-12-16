@@ -39,6 +39,25 @@ async function newMonth(user: string, month = '2027-01-01'): Promise<string> {
     `insert into months (user_id, month) values ($1, $2) returning id`, [user, month])).id;
 }
 
+async function closeMonth(month: string): Promise<void> {
+  await t.pg.query(`update months set status = 'closed', closed_at = now() where id = $1`, [month]);
+}
+
+async function file(user: string, month: string, category: string, amount: number): Promise<void> {
+  const tx = (await t.one<{ id: string }>(
+    `insert into bank_transactions (user_id, account_id, booking_date, amount, currency, raw)
+     values ($1, 'acc', '2027-01-10', $2, 'DKK', '{}') returning id`, [user, amount])).id;
+  await t.pg.query(
+    `insert into filings (user_id, transaction_id, month_id, category_id, amount) values ($1, $2, $3, $4, $5)`,
+    [user, tx, month, category, amount]);
+}
+
+async function budgetIn(month: string, category: string): Promise<string | undefined> {
+  const rows = await t.rows<{ amount: string }>(
+    `select amount from month_budgets where month_id = $1 and category_id = $2`, [month, category]);
+  return rows[0]?.amount;
+}
+
 describe('sections', () => {
   test('every user gets the five sections in order, once', async () => {
     const user = await t.newUser('sections');
@@ -114,6 +133,7 @@ describe('categories', () => {
     const gym = await create(user, section('expenses'), 'Gym');
     const month = await newMonth(user);
     await t.pg.query(`select set_budget($1, $2, $3, 300)`, [user, month, gym]);
+    await closeMonth(month);
     await t.pg.query(`select archive_category($1, $2)`, [user, gym]);
     assert.deepEqual(await order(user, section('expenses')), []);
     const kept = await t.one<{ n: number }>(`select count(*)::int as n from month_budgets where category_id = $1`, [gym]);
@@ -121,6 +141,37 @@ describe('categories', () => {
     await create(user, section('expenses'), 'Gym');
     await t.refused(`select archive_category($1, $2)`, [user, gym], /category not found/);
     await t.refused(`select rename_category($1, $2, 'X')`, [user, gym], /category not found/);
+  });
+});
+
+describe('archiving in an open month', () => {
+  test('frees the budget where nothing was filed, keeps it where something was', async () => {
+    const { user, section } = await userWithSections('archive-open');
+    const gym = await create(user, section('expenses'), 'Gym');
+    const december = await newMonth(user, '2026-12-01');
+    await t.pg.query(`select set_budget($1, $2, $3, 300)`, [user, december, gym]);
+    await closeMonth(december);
+    const january = await newMonth(user, '2027-01-01');
+    await t.pg.query(`select set_budget($1, $2, $3, 800)`, [user, january, gym]);
+    await t.pg.query(`select archive_category($1, $2)`, [user, gym]);
+    assert.equal(await budgetIn(january, gym), undefined, 'an unused budget in the open month goes');
+    assert.equal(await budgetIn(december, gym), '300.00', 'a closed month keeps its budget');
+
+    const food = await create(user, section('expenses'), 'Food');
+    await t.pg.query(`select set_budget($1, $2, $3, 500)`, [user, january, food]);
+    await file(user, january, food, -120);
+    await t.pg.query(`select archive_category($1, $2)`, [user, food]);
+    assert.equal(await budgetIn(january, food), '500.00', 'a budget that was spent against stays');
+  });
+
+  test('touches only the caller\'s own budgets', async () => {
+    const mine = await userWithSections('archive-mine');
+    const theirs = await userWithSections('archive-theirs');
+    const gym = await create(mine.user, mine.section('expenses'), 'Gym');
+    const myMonth = await newMonth(mine.user);
+    await t.pg.query(`select set_budget($1, $2, $3, 300)`, [mine.user, myMonth, gym]);
+    await t.refused(`select archive_category($1, $2)`, [theirs.user, gym], /category not found/);
+    assert.equal(await budgetIn(myMonth, gym), '300.00');
   });
 });
 
@@ -163,6 +214,7 @@ describe('budgets', () => {
     const gym = await create(user, section('expenses'), 'Gym');
     const january = await newMonth(user, '2027-01-01');
     await t.pg.query(`select set_budget($1, $2, $3, 300)`, [user, january, gym]);
+    await closeMonth(january);
     await t.pg.query(`select archive_category($1, $2)`, [user, gym]);
     await t.pg.query(`select set_budget($1, $2, $3, 250)`, [user, january, gym]);
     const february = await newMonth(user, '2027-02-01');
