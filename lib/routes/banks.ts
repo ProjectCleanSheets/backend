@@ -19,10 +19,12 @@ const querySchema = z.object({
     .pipe(z.string().regex(/^[A-Z]{2}$/, COUNTRY_MESSAGE)),
 });
 
-const TEST_BANKS = ['Mock Bank', 'Mock Cooperative Bank', 'Mock Savings Bank'];
+/** Picking the last one walks a declined consent. */
+export const DECLINING_TEST_BANK = 'Mock Bank (declines)';
+const TEST_BANKS = ['Mock Bank', 'Mock Cooperative Bank', 'Mock Savings Bank', DECLINING_TEST_BANK];
 
 export function testBanks(country: string): BankChoice[] {
-  return TEST_BANKS.map((name) => ({ name, country, logo: null }));
+  return TEST_BANKS.map((name) => ({ name, country, logo: null, maxConsentDays: 90 }));
 }
 
 export function parseCountry(query: unknown): { country: string } | { error: string } {

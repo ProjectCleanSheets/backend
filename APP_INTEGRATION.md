@@ -428,16 +428,26 @@ run without the real bank or a Google Sheet. It runs only on a local server, nev
 Vercel preview or production, and only when `SUPABASE_PROD_URL` is set and differs from
 `SUPABASE_URL`. While it is on, the backend serves test profiles only: Google and Apple
 sign-in are refused, a Google or Apple session's refresh answers `401 SESSION_EXPIRED`,
-and test profiles can't start a bank or Google consent. Any other backend refuses a test
-profile's access token and its refresh the same way.
+test profiles connect only the mock bank, and they can't start a Google consent. Any other
+backend refuses a test profile's access token and its refresh the same way.
 
 - **Sign in:** `POST /api/auth/session` with the JSON body `{ "testProfile": "owner-test" }`
-  (or `"friend-test"`) and no identity token. The profile is created already set up:
-  `POST /api/auth/google` reports `hasSheetsAccess`/`hasConfig` true, the bank status is
-  healthy, and `GET /api/user/config` returns a column mapping. Its `currency` stays
-  null until set (a reset clears it), with `suggestedCurrency` DKK after the first queue
-  fetch, so the currency step of onboarding can be walked.
-  `provider` is `"test"`.
+  (or `"friend-test"`, or `"new-test"`) and no identity token. `provider` is `"test"`.
+  - `owner-test` and `friend-test` arrive set up, again at every sign-in: `POST
+    /api/auth/google` reports `hasSheetsAccess`/`hasConfig` true, `GET /api/user/config`
+    returns a column mapping, and the mock bank is connected for 90 days from the sign-in's
+    test clock.
+  - `new-test` arrives with nothing, like a fresh install: no bank, no sheet config
+    (`hasConfig` false), no currency, no categories, no month. Signing in again keeps what
+    it has connected since; a reset clears it.
+  - Every profile's `currency` stays null until set (a reset clears it), with
+    `suggestedCurrency` DKK after the first queue fetch, so the currency step can be walked.
+- **Bank consent (`new-test`, or reconnecting any test profile):** pick a mock bank from
+  `GET /api/auth/bank/banks` (none sent means "Mock Bank", DK), then `GET /api/auth/bank?bank=…
+  &country=…` gives a URL to this server's own callback, which redirects straight to
+  `cleansheets://oauth/bank` with a handle (or `status=denied` for "Mock Bank (declines)");
+  `POST /api/auth/bank/finalize` then connects the mock bank, for 90 days from the test clock
+  sent with `GET /api/auth/bank`.
 - **Reset:** the same request with `"reset": true` first wipes everything stored for the
   profile, so it starts afresh with a new `userId`. Its other sessions can't renew (refresh
   answers `401 SESSION_EXPIRED`); an access token already issued works until it expires (≤ 1 h).
@@ -445,6 +455,6 @@ profile's access token and its refresh the same way.
   shape. Sheet endpoints answer `404 SHEET_NOT_FOUND`: a test profile has no sheet.
 - **Clock:** send `X-Test-Now: 2027-01-02` on any request to move "now". A bare date
   means noon UTC (that day everywhere in Europe); a full date-time is taken as sent. The
-  mock bank's dates and the bank status follow it, and a test sign-in starts its 90-day
-  mock consent from it; past its end `GET /api/transactions` answers `401 BANK_TOKEN_EXPIRED`,
+  mock bank's dates and the bank status follow it, and a mock consent (at sign-in for
+  owner-test and friend-test, at `GET /api/auth/bank` otherwise) runs 90 days from it; past its end `GET /api/transactions` answers `401 BANK_TOKEN_EXPIRED`,
   as for a real bank. Session tokens and consent handles stay on the real clock.

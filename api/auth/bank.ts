@@ -8,9 +8,10 @@ import {
   defaultAspsp,
   EnableBankingError,
   exchangeCode,
+  listBanks,
   startAuthSession,
 } from '../../lib/enablebanking';
-import { sendError } from '../../lib/errors';
+import { ApiError, sendError } from '../../lib/errors';
 import {
   consumePendingGrant,
   HANDLE_MAX_LENGTH,
@@ -18,7 +19,8 @@ import {
 } from '../../lib/pendinggrants';
 import { banksRoute } from '../../lib/routes/banks';
 import { getSupabase } from '../../lib/supabase';
-import { requestNow } from '../../lib/testworld';
+import { mockCallbackTarget, startMockConsent } from '../../lib/mockconsent';
+import { requestNow, testWorldEnabled } from '../../lib/testworld';
 import { toWholeSecondISO } from '../../lib/time';
 
 // Deep link the iOS app's ASWebAuthenticationSession listens on.
@@ -62,7 +64,8 @@ const startQuerySchema = z.object({
     .optional(),
   country: z
     .string()
-    .regex(/^[A-Z]{2}$/, 'country must be a two-letter ISO code like "DK"')
+    .transform((value) => value.trim().toUpperCase())
+    .pipe(z.string().regex(/^[A-Z]{2}$/, 'country must be a two-letter ISO code like "DK"'))
     .optional(),
 });
 
@@ -85,8 +88,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   } catch (err) {
     // EnableBankingError carries only status + path + short reason — safe to log, never tokens.
     console.error('auth/bank failed:', err instanceof Error ? err.message : String(err));
+    if (err instanceof ApiError) {
+      return sendError(res, err.status, err.code, err.message);
+    }
     if (err instanceof EnableBankingError) {
-      const step = err.path === '/auth' ? 'starting bank authorization' : 'completing bank authorization';
+      const step = err.path === '/sessions' ? 'completing bank authorization' : 'starting bank authorization';
       const failure = enableBankingFailure(err, step);
       return sendError(res, failure.status, failure.code, failure.message);
     }
@@ -112,13 +118,14 @@ function configHint(err: unknown): string | null {
 async function startConnect(req: VercelRequest, res: VercelResponse): Promise<void> {
   const user = await requireUser(req, res);
   if (!user) return;
-  if (user.provider === 'test') {
-    return sendError(res, 400, 'INVALID_REQUEST', 'Test profiles use the mock bank and connect no real bank');
-  }
-
   const parsed = startQuerySchema.safeParse(req.query);
   if (!parsed.success) {
     return sendError(res, 400, 'INVALID_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid query');
+  }
+  if (user.provider === 'test') {
+    const url = await startMockConsent(req, user.userId, parsed.data.bank, parsed.data.country, requestNow(req));
+    res.status(200).json({ url });
+    return;
   }
 
   const fallback = defaultAspsp();
@@ -133,7 +140,17 @@ async function startConnect(req: VercelRequest, res: VercelResponse): Promise<vo
     );
   }
 
-  const url = await startAuthSession(createOAuthState(user.userId), { name, country });
+  // The consent asks for no more days than this bank grants, or the bank refuses it.
+  // The sandbox's default bank needs no lookup.
+  let maxDays: number | null = null;
+  if (parsed.data.bank) {
+    const listed = (await listBanks(country)).find((b) => b.name === name);
+    if (!listed) {
+      return sendError(res, 400, 'INVALID_REQUEST', `${name} isn't a bank Enable Banking lists for ${country}`);
+    }
+    maxDays = listed.maxConsentDays;
+  }
+  const url = await startAuthSession(createOAuthState(user.userId), { name, country }, maxDays);
   res.status(200).json({ url });
 }
 
@@ -148,6 +165,13 @@ async function startConnect(req: VercelRequest, res: VercelResponse): Promise<vo
  * re-authenticated. Redirects to the app deep link with the handle attached.
  */
 async function handleCallback(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (testWorldEnabled()) {
+    const target = mockCallbackTarget(req.query, APP_CALLBACK);
+    if (target) {
+      res.redirect(302, target);
+      return;
+    }
+  }
   const { code, state, error: consentError } = req.query;
   if (typeof consentError === 'string') {
     res.redirect(302, `${APP_CALLBACK}?status=denied`);
@@ -198,9 +222,6 @@ async function handleCallback(req: VercelRequest, res: VercelResponse): Promise<
 async function handleFinalize(req: VercelRequest, res: VercelResponse): Promise<void> {
   const user = await requireUser(req, res);
   if (!user) return;
-  if (user.provider === 'test') {
-    return sendError(res, 400, 'INVALID_REQUEST', 'Test profiles use the mock bank and connect no real bank');
-  }
 
   const parsed = finalizeSchema.safeParse(req.body);
   if (!parsed.success) {

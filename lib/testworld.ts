@@ -5,8 +5,12 @@ import type { VercelRequest } from '@vercel/node';
 // Google Sheet. Everything here is refused unless the test world is switched on,
 // and it can never be switched on in production.
 
-/** The only profiles the test world signs in. */
-export const TEST_PROFILES = ['owner-test', 'friend-test'] as const;
+/**
+ * The only profiles the test world signs in. `owner-test` and `friend-test` arrive set
+ * up (mock bank connected); `new-test` arrives with nothing, like a fresh install, so
+ * onboarding can be walked: the bank picker, the consent and the first month.
+ */
+export const TEST_PROFILES = ['owner-test', 'friend-test', 'new-test'] as const;
 export type TestProfile = (typeof TEST_PROFILES)[number];
 
 /**
