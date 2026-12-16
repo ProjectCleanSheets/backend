@@ -301,7 +301,9 @@ answer 204).
 - `GET  /api/categories` — the five sections in order, each with its categories
   (archived ones flagged). `POST` `{ sectionId, name }` creates; `PATCH` `{ id, name }`
   renames or `{ id, sectionId }` moves (one at a time); `PUT` `{ sectionId, ids }`
-  orders a section (all its live categories); `DELETE ?id=` archives. A name already
+  orders a section (all its live categories); `DELETE ?id=` archives. Archiving also
+  drops the category's budget from an open month where nothing was filed into it, so
+  that money is free to budget again; closed months keep theirs. A name already
   live in the section (any case) is 409.
 - `GET  /api/budgets?month=` — per category with a budget or a filing that month:
   `budget`, `confirmed`, `spent` (money out as positive; refunds lower it) and
