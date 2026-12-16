@@ -27,6 +27,7 @@ describe('test world switch', () => {
   test('only the two named profiles exist', () => {
     assert.equal(isTestProfile('owner-test'), true);
     assert.equal(isTestProfile('friend-test'), true);
+    assert.equal(isTestProfile('new-test'), true);
     assert.equal(isTestProfile('admin'), false);
     assert.equal(isTestProfile(undefined), false);
   });

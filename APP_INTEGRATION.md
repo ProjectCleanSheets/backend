@@ -432,7 +432,13 @@ and test profiles can't start a bank or Google consent. Any other backend refuse
 profile's access token and its refresh the same way.
 
 - **Sign in:** `POST /api/auth/session` with the JSON body `{ "testProfile": "owner-test" }`
-  (or `"friend-test"`) and no identity token. The profile is created already set up:
+  (or `"friend-test"`, or `"new-test"`) and no identity token. `new-test` starts with
+  nothing, like a fresh install: no bank, no currency, no categories, no month.
+- **Bank consent (`new-test`, or reconnecting any test profile):** pick a mock bank from
+  `GET /api/auth/bank/banks`, then `GET /api/auth/bank?bank=…&country=…` gives a URL to this
+  server's own callback, which redirects straight to `cleansheets://oauth/bank` with a handle
+  (or `status=denied` for "Mock Bank (declines)"); `POST /api/auth/bank/finalize` connects the
+  mock bank for 90 days from the test clock. The profile is created already set up:
   `POST /api/auth/google` reports `hasSheetsAccess`/`hasConfig` true, the bank status is
   healthy, and `GET /api/user/config` returns a column mapping. Its `currency` stays
   null until set (a reset clears it), with `suggestedCurrency` DKK after the first queue

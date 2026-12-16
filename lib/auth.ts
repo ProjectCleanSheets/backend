@@ -287,14 +287,26 @@ async function resolveUserId(provider: AuthProvider, subject: string): Promise<s
 }
 
 /**
- * Signs in a test-world profile, provisioning it on first use as an account that
- * is already set up: a stand-in sheet config and a mock bank consent, so the app
- * lands on the queue. The consent runs from the test clock's `now`, so a profile
+ * Signs in a test-world profile. `owner-test` and `friend-test` are set up again on
+ * every sign-in (a stand-in sheet config and a mock bank consent), so the app lands
+ * on the queue; `new-test` is left as it is, so a fresh or reset one has no bank and
+ * onboarding connects one through the mock consent. The consent runs from the test clock's `now`, so a profile
  * signed in on a moved clock starts with a healthy bank, and moving the clock far
  * enough later shows the expiry. The caller must have checked `testWorldEnabled()`.
  */
 export async function signInTestProfile(profile: TestProfile, now: Date): Promise<AuthedUser> {
   const userId = await resolveUserId('test', profile);
+  if (profile !== 'new-test') await connectTestProfile(userId, now);
+  // Every user has the five sections; a reset profile gets them back at once.
+  const sections = await getSupabase().rpc('ensure_sections', { p_user: userId });
+  if (sections.error) {
+    throw new Error(`test profile setup failed: ${sections.error.message}`);
+  }
+  return { userId, provider: 'test' };
+}
+
+/** A set-up test profile: a stand-in sheet config and a mock bank consent from `now`. */
+async function connectTestProfile(userId: string, now: Date): Promise<void> {
   const { error } = await getSupabase()
     .from('users')
     .update({
@@ -308,12 +320,6 @@ export async function signInTestProfile(profile: TestProfile, now: Date): Promis
   if (error) {
     throw new Error(`test profile setup failed: ${error.message}`);
   }
-  // Every user has the five sections; a reset profile gets them back at once.
-  const sections = await getSupabase().rpc('ensure_sections', { p_user: userId });
-  if (sections.error) {
-    throw new Error(`test profile setup failed: ${sections.error.message}`);
-  }
-  return { userId, provider: 'test' };
 }
 
 /**

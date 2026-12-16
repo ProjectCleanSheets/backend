@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { bankChoices, EnableBankingError } from '../lib/enablebanking';
+import { bankChoices, consentDays, EnableBankingError } from '../lib/enablebanking';
+import { mockCallbackTarget } from '../lib/mockconsent';
 import { enableBankingFailure } from '../lib/enablebankingerror';
-import { parseCountry, testBanks } from '../lib/routes/banks';
+import { DECLINING_TEST_BANK, parseCountry, testBanks } from '../lib/routes/banks';
 
 describe('the bank picker', () => {
   test('country: two letters, any case, with a plain message when missing', () => {
@@ -38,5 +39,38 @@ describe('the bank picker', () => {
     assert.deepEqual([at(422).status, at(422).code], [400, 'INVALID_REQUEST']);
     assert.deepEqual([at(503).status, at(503).code], [502, 'SUPABASE_ERROR']);
     assert.match(at(503).message, /listing banks.*try again/);
+  });
+});
+
+describe('the consent asked of a bank', () => {
+  test("no longer than the bank grants, else ours", () => {
+    const saved = process.env.ENABLE_BANKING_CONSENT_DAYS;
+    delete process.env.ENABLE_BANKING_CONSENT_DAYS;
+    try {
+      assert.equal(consentDays(null), 90);
+      assert.equal(consentDays(180), 90);
+      assert.equal(consentDays(30), 30);
+    } finally {
+      if (saved !== undefined) process.env.ENABLE_BANKING_CONSENT_DAYS = saved;
+    }
+  });
+
+  test("Enable Banking's cap comes in seconds", () => {
+    const [bank] = bankChoices([{ name: 'X', country: 'DK', maximum_consent_validity: 15_552_000 }]);
+    assert.equal(bank.maxConsentDays, 180);
+    assert.equal(bankChoices([{ name: 'Y', country: 'DK' }])[0].maxConsentDays, null);
+  });
+});
+
+describe('the mock bank consent', () => {
+  const app = 'cleansheets://oauth/bank';
+  test('the callback hands the app a handle, or a refusal', () => {
+    assert.equal(mockCallbackTarget({ test_handle: 'h-1' }, app), `${app}?status=success&handle=h-1`);
+    assert.equal(mockCallbackTarget({ test: 'declined' }, app), `${app}?status=denied`);
+    assert.equal(mockCallbackTarget({ code: 'real', state: 's' }, app), null, 'a real callback is left alone');
+  });
+
+  test('one mock bank declines, so the refusal can be walked', () => {
+    assert.ok(testBanks('DK').some((b) => b.name === DECLINING_TEST_BANK));
   });
 });

@@ -190,8 +190,8 @@ async function get<T>(path: string, params?: Record<string, string>, extraHeader
  * open to authorize (MitID for Danish banks, instant approval at Mock ASPSP).
  * `state` is echoed back on the callback redirect for CSRF validation.
  */
-export async function startAuthSession(state: string, aspsp: Aspsp): Promise<string> {
-  const validUntil = new Date(Date.now() + consentValidityDays() * MS_PER_DAY);
+export async function startAuthSession(state: string, aspsp: Aspsp, maxDays: number | null = null): Promise<string> {
+  const validUntil = new Date(Date.now() + consentDays(maxDays) * MS_PER_DAY);
   const data = await post<{ url: string }>('/auth', {
     // Whole seconds, because `exchangeCode` stores whatever Enable Banking
     // echoes back and the app cannot decode a fractional `date-time` (see
@@ -212,11 +212,19 @@ export async function startAuthSession(state: string, aspsp: Aspsp): Promise<str
   return data.url;
 }
 
+/** The consent asked for: ours, or less when the bank grants no longer (it refuses more). */
+export function consentDays(bankMaxDays: number | null): number {
+  const ours = consentValidityDays();
+  return bankMaxDays === null ? ours : Math.min(ours, bankMaxDays);
+}
+
 /** A bank the user can pick, as Enable Banking lists it for one country. */
 export interface BankChoice {
   name: string;
   country: string;
   logo: string | null;
+  /** The longest consent this bank grants, in days; null when it names none. */
+  maxConsentDays: number | null;
 }
 
 /** The banks a person can connect in one country (GET /aspsps), by name. */
@@ -228,10 +236,18 @@ export async function listBanks(country: string): Promise<BankChoice[]> {
 /** Enable Banking's bank list as choices: unreadable entries dropped, by name (Danish order puts Æ, Ø, Å last). */
 export function bankChoices(aspsps: unknown): BankChoice[] {
   if (!Array.isArray(aspsps)) return [];
-  return (aspsps as { name?: unknown; country?: unknown; logo?: unknown }[])
-    .filter((a): a is { name: string; country: string; logo?: unknown } =>
+  return (aspsps as { name?: unknown; country?: unknown; logo?: unknown; maximum_consent_validity?: unknown }[])
+    .filter((a): a is { name: string; country: string; logo?: unknown; maximum_consent_validity?: unknown } =>
       typeof a.name === 'string' && typeof a.country === 'string')
-    .map((a) => ({ name: a.name, country: a.country, logo: typeof a.logo === 'string' ? a.logo : null }))
+    .map((a) => ({
+      name: a.name,
+      country: a.country,
+      logo: typeof a.logo === 'string' ? a.logo : null,
+      // Enable Banking states it in seconds.
+      maxConsentDays: typeof a.maximum_consent_validity === 'number' && a.maximum_consent_validity > 0
+        ? a.maximum_consent_validity / 86_400
+        : null,
+    }))
     .sort((a, b) => a.name.localeCompare(b.name, 'da'));
 }
 
