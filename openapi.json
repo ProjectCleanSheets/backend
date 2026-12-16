@@ -1792,7 +1792,6 @@
         "tags": ["auth"],
         "summary": "Banks to pick from in one country",
         "description": "The banks a person can connect in the country (any case), sorted by name in Danish order, for the onboarding picker. Can be empty for a country Enable Banking does not cover. A test profile gets a fixed list of mock banks (it still connects only the mock bank, in DKK). Rewritten to /api/auth/bank?action=banks.",
-        "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "country", "in": "query", "required": true, "schema": { "type": "string", "pattern": "^[A-Z]{2}$" }, "example": "DK" }
         ],
