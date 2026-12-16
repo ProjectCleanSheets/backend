@@ -436,12 +436,14 @@ backend refuses a test profile's access token and its refresh the same way.
   - `owner-test` and `friend-test` arrive set up, again at every sign-in: `POST
     /api/auth/google` reports `hasSheetsAccess`/`hasConfig` true, `GET /api/user/config`
     returns a column mapping, and the mock bank is connected for 90 days from the sign-in's
-    test clock.
+    test clock. They also have currency DKK and seven categories (Salary; Groceries,
+    Transport, Eating out; Rent, Internet; Buffer), filled only when missing, so they land
+    past onboarding.
   - `new-test` arrives with nothing, like a fresh install: no bank, no sheet config
     (`hasConfig` false), no currency, no categories, no month. Signing in again keeps what
     it has connected since; a reset clears it.
-  - Every profile's `currency` stays null until set (a reset clears it), with
-    `suggestedCurrency` DKK after the first queue fetch, so the currency step can be walked.
+  - `new-test`'s `currency` stays null until set, with `suggestedCurrency` DKK after the
+    first queue fetch, so the currency step can be walked.
 - **Bank consent (`new-test`, or reconnecting any test profile):** pick a mock bank from
   `GET /api/auth/bank/banks` (none sent means "Mock Bank", DK), then `GET /api/auth/bank?bank=…
   &country=…` gives a URL to this server's own callback, which redirects straight to
