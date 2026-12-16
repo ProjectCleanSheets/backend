@@ -357,6 +357,8 @@ async function connectTestProfile(userId: string, now: Date): Promise<void> {
       column_mapping: TEST_COLUMN_MAPPING,
       bank_access_token: encryptToken('mock-bank'),
       bank_token_expiry: testConsentExpiry(now),
+      bank_name: 'Mock Bank',
+      bank_country: 'DK',
       updated_at: new Date().toISOString(),
     })
     .eq('id', userId);

@@ -1841,7 +1841,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["status", "expiresAt", "renewAvailable"],
+                  "required": ["status", "expiresAt", "renewAvailable", "bank"],
                   "properties": {
                     "status": { "type": "string", "enum": ["healthy", "expiring", "expired"] },
                     "expiresAt": {
@@ -1850,10 +1850,20 @@
                       "nullable": true,
                       "description": "Consent expiry (`valid_until`) at whole-second precision (a stored value's milliseconds are truncated — the generated Swift client's default date transcoder rejects fractional seconds); null when no bank connection is stored"
                     },
-                    "renewAvailable": { "type": "boolean" }
+                    "renewAvailable": { "type": "boolean" },
+                    "bank": {
+                      "type": "object",
+                      "nullable": true,
+                      "required": ["name", "country"],
+                      "properties": {
+                        "name": { "type": "string" },
+                        "country": { "type": "string", "description": "ISO 3166 alpha-2" }
+                      },
+                      "description": "The bank last connected, as `GET /api/auth/bank/banks` names it; Renew starts the consent with it. Null when none was connected, or it was connected before the bank was stored."
+                    }
                   }
                 },
-                "example": { "status": "healthy", "expiresAt": "2026-10-12T09:30:00.000Z", "renewAvailable": false }
+                "example": { "status": "healthy", "expiresAt": "2026-10-12T09:30:00.000Z", "renewAvailable": false, "bank": { "name": "Danske Bank", "country": "DK" } }
               }
             }
           },

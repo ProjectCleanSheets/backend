@@ -10,6 +10,7 @@ import {
   exchangeCode,
   listBanks,
   startAuthSession,
+  type ConnectedBank,
 } from '../../lib/enablebanking';
 import { ApiError, sendError } from '../../lib/errors';
 import {
@@ -201,6 +202,7 @@ async function handleCallback(req: VercelRequest, res: VercelResponse): Promise<
   const minted = await mintPendingGrant('bank_pending_sessions', userId, {
     session_ciphertext: encryptToken(session.sessionId),
     valid_until: session.validUntil,
+    ...(session.bank ? { bank_name: session.bank.name, bank_country: session.bank.country } : {}),
   });
   if ('error' in minted) {
     console.error('auth/bank: storing pending session failed:', minted.error);
@@ -233,6 +235,8 @@ async function handleFinalize(req: VercelRequest, res: VercelResponse): Promise<
   const result = await consumePendingGrant('bank_pending_sessions', handle, user.userId, [
     'session_ciphertext',
     'valid_until',
+    'bank_name',
+    'bank_country',
   ]);
   if (!result.ok) {
     switch (result.reason) {
@@ -257,7 +261,7 @@ async function handleFinalize(req: VercelRequest, res: VercelResponse): Promise<
         return sendError(res, 403, 'INVALID_REQUEST', 'This bank authorization belongs to a different account');
     }
   }
-  const { session_ciphertext, valid_until } = result.payload;
+  const { session_ciphertext, valid_until, bank_name, bank_country } = result.payload;
 
   // Move the ciphertext across as-is — both columns hold AES-256-GCM(session_id)
   // under the same key, so there is nothing to re-encrypt.
@@ -267,6 +271,8 @@ async function handleFinalize(req: VercelRequest, res: VercelResponse): Promise<
       bank_access_token: session_ciphertext,
       bank_refresh_token: null,
       bank_token_expiry: valid_until,
+      // A session that didn't name its bank keeps the one stored before.
+      ...(bank_name && bank_country ? { bank_name, bank_country } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq('id', user.userId)
@@ -300,6 +306,11 @@ export interface BankStatus {
   renewAvailable: boolean;
 }
 
+/** The stored bank, when both halves are there. */
+export function connectedBank(name: unknown, country: unknown): ConnectedBank | null {
+  return typeof name === 'string' && typeof country === 'string' && name && country ? { name, country } : null;
+}
+
 /**
  * Pure status computation, exported for test/bank.test.ts. A missing consent (never
  * connected, or no expiry stored) reports as expired — from Settings' point of
@@ -331,7 +342,7 @@ async function handleStatus(req: VercelRequest, res: VercelResponse): Promise<vo
 
   const { data, error } = await getSupabase()
     .from('users')
-    .select('bank_access_token, bank_token_expiry')
+    .select('bank_access_token, bank_token_expiry, bank_name, bank_country')
     .eq('id', user.userId)
     .maybeSingle();
   if (error) {
@@ -341,5 +352,8 @@ async function handleStatus(req: VercelRequest, res: VercelResponse): Promise<vo
 
   // No stored session counts the same as no expiry: the consent is unusable.
   const expiresAt = data?.bank_access_token ? (data.bank_token_expiry as string | null) : null;
-  res.status(200).json(computeBankStatus(expiresAt, requestNow(req).getTime()));
+  res.status(200).json({
+    ...computeBankStatus(expiresAt, requestNow(req).getTime()),
+    bank: connectedBank(data?.bank_name, data?.bank_country),
+  });
 }
