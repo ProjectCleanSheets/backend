@@ -318,21 +318,32 @@ const TEST_CATEGORIES: Record<string, string[]> = {
 
 /**
  * A set-up profile also has a currency and categories, so it lands past onboarding.
- * Both are filled only when missing: a currency or categories changed while testing
- * stay as they are.
+ * Both are filled only when missing (no live category at all): a currency or
+ * categories changed while testing stay as they are.
  */
 async function setUpBudget(userId: string, sections: { id: string; kind: string }[]): Promise<void> {
   const db = getSupabase();
-  const currency = await db.from('users').update({ currency: 'DKK' }).eq('id', userId).is('currency', null);
+  const currency = await db
+    .from('users')
+    .update({ currency: 'DKK', updated_at: new Date().toISOString() })
+    .eq('id', userId)
+    .is('currency', null);
   if (currency.error) throw new Error(`test profile setup failed: ${currency.error.message}`);
 
-  const existing = await db.from('categories').select('id', { count: 'exact', head: true }).eq('user_id', userId);
+  const existing = await db
+    .from('categories')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .is('archived_at', null);
   if (existing.error) throw new Error(`test profile setup failed: ${existing.error.message}`);
   if ((existing.count ?? 0) > 0) return;
   for (const section of sections) {
     for (const name of TEST_CATEGORIES[section.kind] ?? []) {
       const created = await db.rpc('create_category', { p_user: userId, p_section: section.id, p_name: name });
-      if (created.error) throw new Error(`test profile setup failed: ${created.error.message}`);
+      // A sign-in at the same moment created it first: fine, it exists.
+      if (created.error && created.error.code !== '23505') {
+        throw new Error(`test profile setup failed: ${created.error.message}`);
+      }
     }
   }
 }
