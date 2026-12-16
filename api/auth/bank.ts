@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { createOAuthState, requireUser, verifyOAuthState } from '../../lib/auth';
+import { createOAuthState, readOAuthState, requireUser } from '../../lib/auth';
 import { MS_PER_DAY } from '../../lib/constants';
 import { encryptToken } from '../../lib/crypto';
 import { enableBankingFailure } from '../../lib/enablebankingerror';
@@ -10,7 +10,8 @@ import {
   exchangeCode,
   listBanks,
   startAuthSession,
-  type ConnectedBank,
+  aspspFrom,
+  type Aspsp,
 } from '../../lib/enablebanking';
 import { ApiError, sendError } from '../../lib/errors';
 import {
@@ -151,7 +152,7 @@ async function startConnect(req: VercelRequest, res: VercelResponse): Promise<vo
     }
     maxDays = listed.maxConsentDays;
   }
-  const url = await startAuthSession(createOAuthState(user.userId), { name, country }, maxDays);
+  const url = await startAuthSession(createOAuthState(user.userId, { name, country }), { name, country }, maxDays);
   res.status(200).json({ url });
 }
 
@@ -182,8 +183,8 @@ async function handleCallback(req: VercelRequest, res: VercelResponse): Promise<
     return sendError(res, 400, 'INVALID_REQUEST', 'Missing code or state');
   }
 
-  const userId = verifyOAuthState(state);
-  if (!userId) {
+  const verified = readOAuthState(state);
+  if (!verified) {
     return sendError(
       res,
       400,
@@ -199,10 +200,10 @@ async function handleCallback(req: VercelRequest, res: VercelResponse): Promise<
   // it encrypted (same format as users.bank_access_token) behind a random handle
   // that expires in minutes; finalize moves the ciphertext across verbatim, so
   // the plaintext session never resurfaces here.
-  const minted = await mintPendingGrant('bank_pending_sessions', userId, {
+  const minted = await mintPendingGrant('bank_pending_sessions', verified.userId, {
     session_ciphertext: encryptToken(session.sessionId),
     valid_until: session.validUntil,
-    ...(session.bank ? { bank_name: session.bank.name, bank_country: session.bank.country } : {}),
+    ...(verified.bank ? { bank_name: verified.bank.name, bank_country: verified.bank.country } : {}),
   });
   if ('error' in minted) {
     console.error('auth/bank: storing pending session failed:', minted.error);
@@ -271,8 +272,7 @@ async function handleFinalize(req: VercelRequest, res: VercelResponse): Promise<
       bank_access_token: session_ciphertext,
       bank_refresh_token: null,
       bank_token_expiry: valid_until,
-      // A session that didn't name its bank keeps the one stored before.
-      ...(bank_name && bank_country ? { bank_name, bank_country } : {}),
+      ...storedBank(bank_name, bank_country),
       updated_at: new Date().toISOString(),
     })
     .eq('id', user.userId)
@@ -306,9 +306,14 @@ export interface BankStatus {
   renewAvailable: boolean;
 }
 
-/** The stored bank, when both halves are there. */
-export function connectedBank(name: unknown, country: unknown): ConnectedBank | null {
-  return typeof name === 'string' && typeof country === 'string' && name && country ? { name, country } : null;
+/**
+ * The bank columns finalize writes: the consent's bank, or nulls when it came
+ * without one, so a stale bank never sits next to another bank's consent and Renew
+ * falls back to the device's pick instead.
+ */
+export function storedBank(name: unknown, country: unknown): { bank_name: string | null; bank_country: string | null } {
+  const bank: Aspsp | null = aspspFrom(name, country);
+  return { bank_name: bank?.name ?? null, bank_country: bank?.country ?? null };
 }
 
 /**
@@ -354,6 +359,6 @@ async function handleStatus(req: VercelRequest, res: VercelResponse): Promise<vo
   const expiresAt = data?.bank_access_token ? (data.bank_token_expiry as string | null) : null;
   res.status(200).json({
     ...computeBankStatus(expiresAt, requestNow(req).getTime()),
-    bank: connectedBank(data?.bank_name, data?.bank_country),
+    bank: aspspFrom(data?.bank_name, data?.bank_country),
   });
 }

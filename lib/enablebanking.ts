@@ -44,19 +44,18 @@ export interface Aspsp {
   country: string;
 }
 
+/** A bank from two stored or decoded values, when both are non-empty strings. */
+export function aspspFrom(name: unknown, country: unknown): Aspsp | null {
+  return typeof name === 'string' && typeof country === 'string' && name && country ? { name, country } : null;
+}
+
 // Enable Banking does not issue refresh tokens: POST /sessions returns a
 // session_id that stays valid until access.valid_until, and an expired session
 // cannot be refreshed — the user must re-run the consent flow. Callers detect
 // expiry via bank_token_expiry and respond with BANK_TOKEN_EXPIRED.
-export interface ConnectedBank {
-  name: string;
-  country: string;
-}
-
 export interface BankSession {
   sessionId: string;
   validUntil: string;
-  bank: ConnectedBank | null;
 }
 
 // Thrown for non-2xx Enable Banking responses. Carries status, path, and a
@@ -264,24 +263,10 @@ export function bankChoices(aspsps: unknown): BankChoice[] {
 
 /** Exchanges the callback auth code for a session (see BankSession on refresh). */
 export async function exchangeCode(code: string): Promise<BankSession> {
-  return bankSession(await post<SessionResponse>('/sessions', { code }));
-}
-
-interface SessionResponse {
-  session_id: string;
-  access: { valid_until: string };
-  aspsp?: { name?: unknown; country?: unknown } | null;
-}
-
-/** The session, and the bank it is with when the answer names one. */
-export function bankSession(data: SessionResponse): BankSession {
-  const name = data.aspsp?.name;
-  const country = data.aspsp?.country;
-  return {
-    sessionId: data.session_id,
-    validUntil: data.access.valid_until,
-    bank: typeof name === 'string' && typeof country === 'string' && name && country ? { name, country } : null,
-  };
+  const data = await post<{ session_id: string; access: { valid_until: string } }>('/sessions', {
+    code,
+  });
+  return { sessionId: data.session_id, validUntil: data.access.valid_until };
 }
 
 // Session state per GET /sessions/{id}. Anything other than AUTHORIZED
