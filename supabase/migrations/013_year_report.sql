@@ -1,6 +1,9 @@
 -- The year overview: per category and month, the budget and what was spent. Spent is
 -- money out as a positive number (refunds lower it); for Income it is money in, as a
 -- negative, as GET /api/budgets reports it. Only started months appear.
+--
+-- A budget year runs December to November, as the owner's sheet does, and is named by
+-- the year its January falls in: 2027 is December 2026 to November 2027.
 create or replace function public.year_report(p_user uuid, p_year integer)
 returns table (category_id uuid, month date, budget numeric, spent numeric)
 language sql
@@ -9,7 +12,7 @@ set search_path = public
 as $$
   with year_months as (
     select m.id, m.month from months m
-    where m.user_id = p_user and extract(year from m.month) = p_year
+    where m.user_id = p_user and extract(year from m.month + interval '1 month') = p_year
   ),
   spent as (
     select fi.category_id, ym.month, (-sum(fi.amount))::numeric(14, 2) as spent

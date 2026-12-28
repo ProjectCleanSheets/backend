@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { buildReport, type CategoryRow, type MonthRow, type SectionRow } from '../lib/routes/reports';
+import { budgetYear, buildReport, type CategoryRow, type MonthRow, type SectionRow } from '../lib/routes/reports';
 import { openTestDb, type TestDb } from './fixtures/db';
 
 // Reports: the year overview's numbers come from year_report on a real Postgres, and
@@ -42,17 +42,34 @@ describe('year_report', () => {
     await file(await tx(28500, '2026-12-25'), dec, salary, 28500);
     await file(await tx(-200, '2027-01-05'), jan, groceries, -200);
 
+    // December 2026 opens budget year 2027, so both months are in it.
     const rows = await t.rows<{ category_id: string; month: unknown; budget: string | null; spent: string }>(
-      `select * from year_report($1, 2026)`, [user]);
+      `select * from year_report($1, 2027)`, [user]);
     const got = rows.map((r) => [r.category_id, day(r.month), r.budget === null ? null : Number(r.budget), Number(r.spent)]);
     assert.deepEqual(got.sort(), [
       [groceries, '2026-12-01', 3000, 380],
       [salary, '2026-12-01', null, -28500],
+      [groceries, '2027-01-01', 3000, 200],
     ].sort());
+    assert.deepEqual(await t.rows(`select * from year_report($1, 2026)`, [user]), []);
 
-    const next = await t.rows<{ category_id: string; budget: string | null; spent: string }>(
-      `select * from year_report($1, 2027)`, [user]);
-    assert.deepEqual(next.map((r) => [r.category_id, Number(r.budget), Number(r.spent)]), [[groceries, 3000, 200]]);
+    // The grid and the totals row come from two functions; they must agree.
+    const summaries = await t.rows<Record<string, unknown>>(`select * from month_summaries($1)`, [user]);
+    const cats = await t.rows<{ id: string; section_id: string; name: string; position: number }>(
+      `select id, section_id, name, position from categories where user_id = $1`, [user]);
+    const report = buildReport(2027, sections.map((x, i) => ({ id: x.id, kind: x.kind, position: i })),
+      cats.map((c) => ({ id: c.id, name: c.name, position: c.position, archived: false, since: '2026-12-01',
+        sectionKind: sections.find((x) => x.id === c.section_id)!.kind })),
+      rows.map((r) => ({ categoryId: r.category_id, month: day(r.month), budget: r.budget === null ? null : Number(r.budget), spent: Number(r.spent) })),
+      summaries.map((m) => ({ month: day(m.month), status: String(m.status), carryIn: Number(m.carry_in), income: Number(m.income),
+        spent: Number(m.spent), budgeted: Number(m.budgeted), leftover: Number(m.leftover) })));
+    report.months.forEach((month, i) => {
+      const spentBySections = report.sections.filter((x) => x.kind !== 'income').reduce((sum, x) => sum + x.totals[i].spent, 0);
+      const income = report.sections.find((x) => x.kind === 'income')!.totals[i].spent;
+      assert.equal(spentBySections, report.totals[i].spent, `${month} spent`);
+      assert.equal(0 - income, report.totals[i].income, `${month} income`);
+    });
+    assert.deepEqual(report.totals.map((x) => x.open), [false, true]);
   });
 
   test("another user's months and filings never appear", async () => {
@@ -79,36 +96,39 @@ describe('buildReport', () => {
     { id: 's1', kind: 'income', position: 0 },
   ];
   const categories: CategoryRow[] = [
-    { id: 'g', sectionKind: 'expenses', name: 'Groceries', archived: false, position: 0 },
-    { id: 'old', sectionKind: 'expenses', name: 'Old', archived: true, position: 1 },
-    { id: 'gone', sectionKind: 'expenses', name: 'Gone', archived: true, position: 2 },
-    { id: 'sal', sectionKind: 'income', name: 'Salary', archived: false, position: 0 },
+    { id: 'g', sectionKind: 'expenses', name: 'Groceries', archived: false, position: 0, since: '2025-12-01' },
+    { id: 'old', sectionKind: 'expenses', name: 'Old', archived: true, position: 1, since: '2025-12-01' },
+    { id: 'gone', sectionKind: 'expenses', name: 'Gone', archived: true, position: 2, since: '2025-12-01' },
+    { id: 'later', sectionKind: 'expenses', name: 'Later', archived: false, position: 3, since: '2026-12-01' },
+    { id: 'sal', sectionKind: 'income', name: 'Salary', archived: false, position: 0, since: '2025-12-01' },
   ];
   const months: MonthRow[] = [
-    { month: '2025-12-01', carryIn: 500, income: 0, spent: 0, budgeted: 0, leftover: 500 },
-    { month: '2026-01-01', carryIn: 500, income: 1000, spent: 300.1, budgeted: 800, leftover: 1199.9 },
-    { month: '2026-02-01', carryIn: 1199.9, income: 0, spent: 99.95, budgeted: 800, leftover: 1099.95 },
+    { month: '2025-11-01', status: 'closed', carryIn: 500, income: 0, spent: 0, budgeted: 0, leftover: 500 },
+    { month: '2025-12-01', status: 'closed', carryIn: 500, income: 1000, spent: 300.1, budgeted: 800, leftover: 1199.9 },
+    { month: '2026-01-01', status: 'open', carryIn: 1199.9, income: 0, spent: 99.95, budgeted: 800, leftover: 1099.95 },
   ];
   const report = buildReport(2026, sections, categories, [
-    { categoryId: 'g', month: '2026-01-01', budget: 800, spent: 0.1 },
-    { categoryId: 'old', month: '2026-01-01', budget: null, spent: 300 },
-    { categoryId: 'g', month: '2026-02-01', budget: 800, spent: 99.95 },
-    { categoryId: 'sal', month: '2026-01-01', budget: null, spent: -1000 },
+    { categoryId: 'g', month: '2025-12-01', budget: 800, spent: 0.1 },
+    { categoryId: 'old', month: '2025-12-01', budget: null, spent: 300 },
+    { categoryId: 'g', month: '2026-01-01', budget: 800, spent: 99.95 },
+    { categoryId: 'sal', month: '2025-12-01', budget: null, spent: -1000 },
   ], months);
 
-  test("columns are the year's started months; years lists every year with a month", () => {
-    assert.deepEqual(report.months, ['2026-01-01', '2026-02-01']);
+  test("columns are the budget year's started months, December first; years lists each year", () => {
+    assert.deepEqual(report.months, ['2025-12-01', '2026-01-01']);
     assert.deepEqual(report.years, [2025, 2026]);
+    assert.equal(budgetYear('2025-12-01'), 2026);
+    assert.equal(budgetYear('2026-11-01'), 2026);
   });
 
-  test('sections in order; archived categories only when used in the year; zeros fill gaps', () => {
+  test('sections in order; archived ones only when used, live ones only once they exist; zeros fill gaps', () => {
     assert.deepEqual(report.sections.map((s) => s.kind), ['income', 'expenses']);
     const expenses = report.sections[1];
     assert.deepEqual(expenses.categories.map((c) => c.name), ['Groceries', 'Old']);
     const old = expenses.categories[1];
     assert.deepEqual(old.months, [
-      { month: '2026-01-01', budget: null, spent: 300 },
-      { month: '2026-02-01', budget: null, spent: 0 },
+      { month: '2025-12-01', budget: null, spent: 300 },
+      { month: '2026-01-01', budget: null, spent: 0 },
     ]);
   });
 
@@ -117,15 +137,15 @@ describe('buildReport', () => {
     assert.equal(expenses.categories[0].budget, 1600);
     assert.equal(expenses.categories[0].spent, 100.05);
     assert.deepEqual(expenses.totals, [
-      { month: '2026-01-01', budget: 800, spent: 300.1 },
-      { month: '2026-02-01', budget: 800, spent: 99.95 },
+      { month: '2025-12-01', budget: 800, spent: 300.1 },
+      { month: '2026-01-01', budget: 800, spent: 99.95 },
     ]);
   });
 
-  test('the trend carries each month in and shows what it added', () => {
+  test('the trend carries each month in, shows what it added, and marks the open month', () => {
     assert.deepEqual(report.trend, [
-      { month: '2026-01-01', carryIn: 500, net: 699.9, leftover: 1199.9 },
-      { month: '2026-02-01', carryIn: 1199.9, net: -99.95, leftover: 1099.95 },
+      { month: '2025-12-01', open: false, carryIn: 500, net: 699.9, leftover: 1199.9 },
+      { month: '2026-01-01', open: true, carryIn: 1199.9, net: -99.95, leftover: 1099.95 },
     ]);
   });
 
@@ -133,6 +153,6 @@ describe('buildReport', () => {
     const empty = buildReport(2030, sections, categories, [], months);
     assert.deepEqual(empty.months, []);
     assert.deepEqual(empty.trend, []);
-    assert.equal(empty.sections[1].categories.length, 1);
+    assert.equal(empty.sections[1].categories.length, 0);
   });
 });

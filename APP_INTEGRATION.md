@@ -310,9 +310,11 @@ answer 204).
   `remaining`. For an Income category `spent` is money in as a negative number (show
   it as received). `PATCH` `{ month, categoryId, amount? }` sets and confirms, or without
   `amount` confirms the copied one.
-- `GET  /api/reports?year=` — the year overview and the leftover trend for one calendar
-  year. `months` are the year's started months (the grid's columns); `years` lists every
-  year with a started month. Each section has its categories (live ones, and archived ones
+- `GET  /api/reports?year=` — the year overview and the leftover trend for one budget
+  year: December to November, named by the year its January is in (2027 is December 2026
+  to November 2027). Without `year`: today's, or the latest with a started month.
+  `months` are the year's started months (the grid's columns); `years` lists every budget
+  year with a started month. `totals` and `trend` mark the open month (`open`). Each section has its categories (live ones, and archived ones
   used that year), each with one `{month, budget, spent}` per column and the year's sums,
   plus per-month section `totals`. `totals` gives each month's income, spent, budgeted and
   leftover; `trend` gives each month's `carryIn`, `net` (what the month added) and

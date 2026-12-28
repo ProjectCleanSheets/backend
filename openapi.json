@@ -1280,9 +1280,14 @@
           "income",
           "spent",
           "budgeted",
-          "leftover"
+          "leftover",
+          "open"
         ],
         "properties": {
+          "open": {
+            "type": "boolean",
+            "description": "True for the month still open: its numbers change with every filing"
+          },
           "month": {
             "type": "string",
             "format": "date",
@@ -1314,9 +1319,14 @@
           "month",
           "carryIn",
           "net",
-          "leftover"
+          "leftover",
+          "open"
         ],
         "properties": {
+          "open": {
+            "type": "boolean",
+            "description": "True for the month still open: its numbers change with every filing"
+          },
           "month": {
             "type": "string",
             "format": "date",
@@ -1359,7 +1369,7 @@
             "items": {
               "type": "integer"
             },
-            "description": "Every year with a started month, oldest first"
+            "description": "Every budget year with a started month, oldest first"
           },
           "months": {
             "type": "array",
@@ -3456,7 +3466,7 @@
         "tags": [
           "budget"
         ],
-        "summary": "The year overview and the leftover trend",
+        "summary": "The year overview and the leftover trend for one budget year",
         "security": [
           {
             "accessToken": []
@@ -3466,7 +3476,7 @@
           {
             "name": "year",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "integer",
               "minimum": 2000,
@@ -3510,7 +3520,7 @@
             }
           }
         },
-        "description": "Category × month (budget against spent, per-section and per-month totals) for one calendar year's started months, and what each month carried in and left over. Test world only until the real-bank trial: 404 elsewhere."
+        "description": "Category × month (budget against spent, per-section and per-month totals) for one budget year's started months (December to November, named by the year its January is in: 2027 is December 2026 to November 2027), and what each month carried in and left over. Test world only until the real-bank trial: 404 elsewhere."
       }
     },
     "/api/budgets": {
