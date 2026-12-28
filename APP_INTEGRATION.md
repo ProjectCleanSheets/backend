@@ -310,6 +310,14 @@ answer 204).
   `remaining`. For an Income category `spent` is money in as a negative number (show
   it as received). `PATCH` `{ month, categoryId, amount? }` sets and confirms, or without
   `amount` confirms the copied one.
+- `GET  /api/reports?year=` — the year overview and the leftover trend for one calendar
+  year. `months` are the year's started months (the grid's columns); `years` lists every
+  year with a started month. Each section has its categories (live ones, and archived ones
+  used that year), each with one `{month, budget, spent}` per column and the year's sums,
+  plus per-month section `totals`. `totals` gives each month's income, spent, budgeted and
+  leftover; `trend` gives each month's `carryIn`, `net` (what the month added) and
+  `leftover` (the running total). `spent` follows `/api/budgets`: positive money out,
+  negative money in for Income.
 - `GET  /api/queue` — fetches the bank (the mock bank for test profiles), stores what
   is new, and returns the unfiled transactions newest first, each with our `id`,
   `defaultMonth`, `purchaseDate`, `merchant` (may be null) and `remittance` text.

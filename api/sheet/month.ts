@@ -7,6 +7,7 @@ import { startNewMonth } from '../../lib/newmonthrun';
 import { loadSheetConfig } from '../../lib/saveflow';
 import { getSheetsForUser } from '../../lib/sheets';
 import { monthsRoute } from '../../lib/routes/months';
+import { reportsRoute } from '../../lib/routes/reports';
 
 const bodySchema = z.object({
   month: z.string().trim().min(1).max(20).optional(),
@@ -22,6 +23,7 @@ const bodySchema = z.object({
  */
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.query.action === 'months') return monthsRoute(req, res);
+  if (req.query.action === 'reports') return reportsRoute(req, res);
   try {
     const user = await requireUser(req, res);
     if (!user) return;
