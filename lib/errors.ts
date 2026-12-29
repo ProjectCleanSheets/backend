@@ -9,6 +9,9 @@ export type ErrorCode =
   | 'SESSION_EXPIRED'
   | 'SUPABASE_ERROR'
   | 'CATEGORY_NOT_FOUND'
+  | 'ALREADY_FILED'
+  | 'NOT_FILED'
+  | 'MONTH_NOT_STARTED'
   | 'INVALID_REQUEST';
 
 // Every error response carries a machine-readable code and a human-readable message

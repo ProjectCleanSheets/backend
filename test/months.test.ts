@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
+import { ApiError } from '../lib/errors';
+import { firstFetchIfNeeded } from '../lib/routes/months';
 import { openTestDb, type TestDb } from './fixtures/db';
 
 // Months and money: starting a month, the totals, and carry-ins that follow every
@@ -273,5 +275,21 @@ describe('still reserved', () => {
       [u.user]);
     assert.equal((await t.one<{ r: string }>(`select still_reserved($1) as r`, [u.user])).r, '2749.55',
       'another currency is left out');
+  });
+});
+
+describe('the first bank fetch', () => {
+  test('fetches once when the bank never has been, so reserved money shows before the Queue', async () => {
+    let fetched = 0;
+    assert.equal(await firstFetchIfNeeded(async () => false, async () => { fetched += 1; }), true);
+    assert.equal(await firstFetchIfNeeded(async () => true, async () => { fetched += 1; }), false);
+    assert.equal(fetched, 1);
+  });
+
+  test('neither a failed fetch nor a failed check fails the months answer', async () => {
+    assert.equal(await firstFetchIfNeeded(async () => false, async () => { throw new Error('bank down'); }), false);
+    assert.equal(await firstFetchIfNeeded(async () => { throw new Error('db down'); }, async () => {}), false);
+    assert.equal(await firstFetchIfNeeded(async () => false,
+      async () => { throw new ApiError(401, 'BANK_TOKEN_EXPIRED', 'no bank'); }), false);
   });
 });

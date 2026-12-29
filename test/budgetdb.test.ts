@@ -38,9 +38,16 @@ describe('database refusals', () => {
 
   test('each refusal gets the status the app acts on', () => {
     assert.deepEqual(answer('P0002', 'transaction not found'), [404, 'INVALID_REQUEST', 'transaction not found']);
-    assert.deepEqual(answer('55000', 'start that month first'), [409, 'INVALID_REQUEST', 'start that month first']);
-    assert.deepEqual(answer('23505', 'already filed'), [409, 'INVALID_REQUEST', 'already filed']);
-    assert.deepEqual(answer('22023', 'archived category'), [400, 'INVALID_REQUEST', 'archived category']);
+    assert.deepEqual(answer('22023', 'each category once per filing'), [400, 'INVALID_REQUEST', 'each category once per filing']);
+  });
+
+  test('the refusals the app acts on carry their own code', () => {
+    assert.deepEqual(answer('55000', 'start that month first'), [409, 'MONTH_NOT_STARTED', 'start that month first']);
+    assert.deepEqual(answer('23505', 'already filed'), [409, 'ALREADY_FILED', 'already filed']);
+    assert.deepEqual(answer('23505', 'not filed'), [409, 'NOT_FILED', 'not filed']);
+    assert.deepEqual(answer('P0002', 'category not found'), [404, 'CATEGORY_NOT_FOUND', 'category not found']);
+    assert.deepEqual(answer('22023', 'archived category'), [400, 'CATEGORY_NOT_FOUND', 'archived category']);
+    assert.deepEqual(answer('P0002', 'month not found'), [409, 'MONTH_NOT_STARTED', 'Start that month first']);
   });
 
   test("constraint messages are never shown; unknown failures are the server's", () => {
