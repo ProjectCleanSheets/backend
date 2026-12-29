@@ -35,11 +35,16 @@ interface PgError {
 /** How a database refusal is answered. Messages raised by our own functions are safe to show. */
 export function apiErrorFor(error: PgError): ApiError {
   const message = error.message ?? '';
+  // The refusals the app acts on get their own code, so it never matches message text.
+  if (message === 'already filed') return new ApiError(409, 'ALREADY_FILED', message);
+  if (message === 'not filed') return new ApiError(409, 'NOT_FILED', message);
+  if (message === 'category not found') return new ApiError(404, 'CATEGORY_NOT_FOUND', message);
+  if (message === 'archived category') return new ApiError(400, 'CATEGORY_NOT_FOUND', message);
   switch (error.code) {
     case 'P0002':
       return new ApiError(404, 'INVALID_REQUEST', message || 'Not found');
     case '55000':
-      return new ApiError(409, 'INVALID_REQUEST', message || 'Start that month first');
+      return new ApiError(409, 'MONTH_NOT_STARTED', message || 'Start that month first');
     case '23505':
       return new ApiError(409, 'INVALID_REQUEST',
         message.startsWith('duplicate key') ? 'That name is already taken' : message);
@@ -79,7 +84,7 @@ export async function monthId(userId: string, month: string): Promise<string> {
     .eq('month', month)
     .maybeSingle();
   if (error) throw apiErrorFor(error);
-  if (!data) throw new ApiError(409, 'INVALID_REQUEST', 'Start that month first');
+  if (!data) throw new ApiError(409, 'MONTH_NOT_STARTED', 'Start that month first');
   return data.id as string;
 }
 

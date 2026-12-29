@@ -1,8 +1,11 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { call, camel, moneySchema, monthSchema, parse, requireBudgetUser } from '../budgetdb';
+import { ingestForUser } from '../bankingest';
+import { apiErrorFor, call, camel, moneySchema, monthSchema, parse, requireBudgetUser } from '../budgetdb';
+import { psuOf } from '../enablebanking';
 import { latestStartable, nextMonth } from '../danishmonth';
 import { ApiError, sendError, sendFailure } from '../errors';
+import { getSupabase } from '../supabase';
 import { requestNow } from '../testworld';
 
 // Months: their money, starting the next one (which closes the last and copies its
@@ -10,6 +13,28 @@ import { requestNow } from '../testworld';
 
 const startSchema = z.object({ month: monthSchema, opening: moneySchema.optional() });
 const openingSchema = z.object({ opening: moneySchema });
+
+/**
+ * Fetches the bank once when it has never been fetched for this user, so "still
+ * reserved" (and the queue count) are there before the Queue has loaded. Best
+ * effort: a failed fetch leaves them as they are. After the first fetch, the Queue's
+ * own fetches keep them current.
+ */
+export async function firstFetchIfNeeded(hasFetched: () => Promise<boolean>, fetch: () => Promise<unknown>): Promise<void> {
+  if (await hasFetched()) return;
+  try {
+    await fetch();
+  } catch (err) {
+    console.error('months: first bank fetch failed:', err instanceof Error ? err.message : 'unknown error');
+  }
+}
+
+async function hasBalances(userId: string): Promise<boolean> {
+  const { count, error } = await getSupabase()
+    .from('bank_balances').select('id', { count: 'exact', head: true }).eq('user_id', userId);
+  if (error) throw apiErrorFor(error);
+  return (count ?? 0) > 0;
+}
 
 async function overview(userId: string, now: Date) {
   const [months, inQueue, stillReserved] = await Promise.all([
@@ -31,7 +56,7 @@ async function overview(userId: string, now: Date) {
 /**
  * GET — every month with its totals, oldest first; the month to start next; how many
  * transactions wait in the queue and how much the bank still has reserved, both as of
- * the last queue fetch.
+ * the last bank fetch (fetched here once if the bank never has been).
  * POST {month, opening?} — starts a month (the first one takes the opening amount).
  * PATCH {opening} — changes the first month's opening amount.
  * Each answers with the GET body.
@@ -51,6 +76,8 @@ export async function monthsRoute(req: VercelRequest, res: VercelResponse): Prom
       await call('set_opening', { p_user: user.userId, p_amount: body.opening });
     } else if (req.method !== 'GET') {
       return sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method');
+    } else {
+      await firstFetchIfNeeded(() => hasBalances(user.userId), () => ingestForUser(user, requestNow(req), psuOf(req)));
     }
     res.status(200).json(await overview(user.userId, requestNow(req)));
   } catch (err) {
