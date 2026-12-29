@@ -3565,7 +3565,7 @@
             "accessToken": []
           }
         ],
-        "description": "The caller's months, categories, budgets, filings and bank transactions, one CSV text per file (`months.csv`, `categories.csv`, `budgets.csv`, `filings.csv`, `transactions.csv`). Each is comma-separated with a header row, CRLF line ends and a UTF-8 byte-order mark; amounts use a dot and a sign (money out negative); booleans read `yes`/`no`; free text that starts with `=`, `+`, `-` or `@` gets a leading apostrophe so a spreadsheet never runs it. Write each `csv` to a file under its `name` and share them. Test world only until the real-bank trial: 404 elsewhere.",
+        "description": "The caller's account settings, months, categories, budgets, filings, bank transactions and balances, one CSV text per file (`account.csv`, `months.csv`, `categories.csv`, `budgets.csv`, `filings.csv`, `transactions.csv`, `balances.csv`). Each is comma-separated with a header row, CRLF line ends and a UTF-8 byte-order mark; amounts use a dot and no grouping, in the currency `account.csv` names; dates are Copenhagen days and times. Signs: in filings and transactions money out is negative; months' Spent and budgets are positive. Booleans read `yes`/`no`. Free text that starts with `=`, `+`, `-` or `@` gets a leading apostrophe so a spreadsheet never runs it (the apostrophe stays visible). The bank's original record of each transaction is not included: every field the app uses from it is a column. Write each `csv` to a file under its `name` and share them. Test world only until the real-bank trial: 404 elsewhere.",
         "responses": {
           "200": {
             "description": "OK",

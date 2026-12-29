@@ -321,9 +321,10 @@ answer 204).
   `leftover` (the running total). `spent` follows `/api/budgets`: positive money out,
   negative money in for Income.
 - `GET  /api/export` — everything as CSV: `{ files: [{ name, csv }] }` with
-  `months.csv`, `categories.csv`, `budgets.csv`, `filings.csv` and `transactions.csv`.
-  Each `csv` is ready to write to a file as is (UTF-8 with a byte-order mark, comma
-  separated, CRLF); share the five files together.
+  `account.csv` (currency, bank), `months.csv`, `categories.csv`, `budgets.csv`,
+  `filings.csv`, `transactions.csv` and `balances.csv`. Each `csv` is ready to write to
+  a file as is (UTF-8 with a byte-order mark, comma separated, CRLF); share them
+  together. File names carry no date, so put them in a dated folder if they are saved.
 - `GET  /api/queue` — fetches the bank (the mock bank for test profiles), stores what
   is new, and returns the unfiled transactions newest first, each with our `id`,
   `defaultMonth`, `purchaseDate`, `merchant` (may be null) and `remittance` text.
