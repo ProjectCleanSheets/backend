@@ -53,6 +53,10 @@
       "destination": "/api/sheet/save?action=filings"
     },
     {
+      "source": "/api/export",
+      "destination": "/api/user/account?action=export"
+    },
+    {
       "source": "/api/queue",
       "destination": "/api/transactions?action=queue"
     },
