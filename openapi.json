@@ -1150,6 +1150,257 @@
           }
         }
       },
+      "ReportCell": {
+        "type": "object",
+        "required": [
+          "month",
+          "spent"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "budget": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "Null when the category had no budget that month"
+          },
+          "spent": {
+            "type": "number",
+            "format": "double",
+            "description": "Money out as a positive number (refunds lower it); for Income, money in as a negative"
+          }
+        }
+      },
+      "ReportCategory": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "archived",
+          "months",
+          "budget",
+          "spent"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportCell"
+            },
+            "description": "One entry per column in `months`, in order"
+          },
+          "budget": {
+            "type": "number",
+            "format": "double",
+            "description": "The year's budget, summed"
+          },
+          "spent": {
+            "type": "number",
+            "format": "double",
+            "description": "The year's spent, summed"
+          }
+        }
+      },
+      "ReportSectionTotal": {
+        "type": "object",
+        "required": [
+          "month",
+          "budget",
+          "spent"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "budget": {
+            "type": "number",
+            "format": "double"
+          },
+          "spent": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "ReportSection": {
+        "type": "object",
+        "required": [
+          "kind",
+          "categories",
+          "totals"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "income",
+              "expenses",
+              "bills",
+              "liabilities",
+              "savings"
+            ]
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportCategory"
+            },
+            "description": "Live categories, and archived ones with a budget or filing this year"
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportSectionTotal"
+            }
+          }
+        }
+      },
+      "ReportMonthTotal": {
+        "type": "object",
+        "required": [
+          "month",
+          "income",
+          "spent",
+          "budgeted",
+          "leftover",
+          "open"
+        ],
+        "properties": {
+          "open": {
+            "type": "boolean",
+            "description": "True for the month still open: its numbers change with every filing"
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "income": {
+            "type": "number",
+            "format": "double"
+          },
+          "spent": {
+            "type": "number",
+            "format": "double"
+          },
+          "budgeted": {
+            "type": "number",
+            "format": "double",
+            "description": "Sum of budgets, Income categories excluded"
+          },
+          "leftover": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "ReportTrendPoint": {
+        "type": "object",
+        "required": [
+          "month",
+          "carryIn",
+          "net",
+          "leftover",
+          "open"
+        ],
+        "properties": {
+          "open": {
+            "type": "boolean",
+            "description": "True for the month still open: its numbers change with every filing"
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "description": "A month, as its first day (YYYY-MM-01)",
+            "example": "2027-01-01"
+          },
+          "carryIn": {
+            "type": "number",
+            "format": "double",
+            "description": "What the month started with"
+          },
+          "net": {
+            "type": "number",
+            "format": "double",
+            "description": "Leftover minus carry-in: what the month added (negative when it used savings)"
+          },
+          "leftover": {
+            "type": "number",
+            "format": "double",
+            "description": "The running total: what carries into the next month"
+          }
+        }
+      },
+      "Report": {
+        "type": "object",
+        "required": [
+          "year",
+          "years",
+          "months",
+          "sections",
+          "totals",
+          "trend"
+        ],
+        "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Every budget year with a started month, oldest first"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date",
+              "description": "A month, as its first day (YYYY-MM-01)",
+              "example": "2027-01-01"
+            },
+            "description": "The year's started months, oldest first: the grid's columns"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportSection"
+            }
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportMonthTotal"
+            }
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportTrendPoint"
+            }
+          }
+        }
+      },
       "Budgets": {
         "type": "object",
         "required": [
@@ -3208,6 +3459,68 @@
             }
           }
         }
+      }
+    },
+    "/api/reports": {
+      "get": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "The year overview and the leftover trend for one budget year",
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "example": 2027
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (INVALID_REQUEST); the message names the field or the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not available outside the test world (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Category × month (budget against spent, per-section and per-month totals) for one budget year's started months (December to November, named by the year its January is in: 2027 is December 2026 to November 2027), and what each month carried in and left over. Test world only until the real-bank trial: 404 elsewhere."
       }
     },
     "/api/budgets": {

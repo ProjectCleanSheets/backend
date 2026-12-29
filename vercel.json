@@ -37,6 +37,10 @@
       "destination": "/api/sheet/month?action=months"
     },
     {
+      "source": "/api/reports",
+      "destination": "/api/sheet/month?action=reports"
+    },
+    {
       "source": "/api/categories",
       "destination": "/api/sheet/category?action=categories"
     },
