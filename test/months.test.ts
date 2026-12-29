@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
+import { ApiError } from '../lib/errors';
 import { firstFetchIfNeeded } from '../lib/routes/months';
 import { openTestDb, type TestDb } from './fixtures/db';
 
@@ -280,13 +281,15 @@ describe('still reserved', () => {
 describe('the first bank fetch', () => {
   test('fetches once when the bank never has been, so reserved money shows before the Queue', async () => {
     let fetched = 0;
-    await firstFetchIfNeeded(async () => false, async () => { fetched += 1; });
-    assert.equal(fetched, 1);
-    await firstFetchIfNeeded(async () => true, async () => { fetched += 1; });
+    assert.equal(await firstFetchIfNeeded(async () => false, async () => { fetched += 1; }), true);
+    assert.equal(await firstFetchIfNeeded(async () => true, async () => { fetched += 1; }), false);
     assert.equal(fetched, 1);
   });
 
-  test('a failed first fetch still answers', async () => {
-    await firstFetchIfNeeded(async () => false, async () => { throw new Error('bank down'); });
+  test('neither a failed fetch nor a failed check fails the months answer', async () => {
+    assert.equal(await firstFetchIfNeeded(async () => false, async () => { throw new Error('bank down'); }), false);
+    assert.equal(await firstFetchIfNeeded(async () => { throw new Error('db down'); }, async () => {}), false);
+    assert.equal(await firstFetchIfNeeded(async () => false,
+      async () => { throw new ApiError(401, 'BANK_TOKEN_EXPIRED', 'no bank'); }), false);
   });
 });

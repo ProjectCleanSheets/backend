@@ -40,6 +40,7 @@ export function apiErrorFor(error: PgError): ApiError {
   if (message === 'not filed') return new ApiError(409, 'NOT_FILED', message);
   if (message === 'category not found') return new ApiError(404, 'CATEGORY_NOT_FOUND', message);
   if (message === 'archived category') return new ApiError(400, 'CATEGORY_NOT_FOUND', message);
+  if (message === 'month not found') return new ApiError(409, 'MONTH_NOT_STARTED', 'Start that month first');
   switch (error.code) {
     case 'P0002':
       return new ApiError(404, 'INVALID_REQUEST', message || 'Not found');

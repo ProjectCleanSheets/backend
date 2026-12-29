@@ -47,6 +47,7 @@ describe('database refusals', () => {
     assert.deepEqual(answer('23505', 'not filed'), [409, 'NOT_FILED', 'not filed']);
     assert.deepEqual(answer('P0002', 'category not found'), [404, 'CATEGORY_NOT_FOUND', 'category not found']);
     assert.deepEqual(answer('22023', 'archived category'), [400, 'CATEGORY_NOT_FOUND', 'archived category']);
+    assert.deepEqual(answer('P0002', 'month not found'), [409, 'MONTH_NOT_STARTED', 'Start that month first']);
   });
 
   test("constraint messages are never shown; unknown failures are the server's", () => {

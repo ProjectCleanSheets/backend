@@ -15,25 +15,35 @@ const startSchema = z.object({ month: monthSchema, opening: moneySchema.optional
 const openingSchema = z.object({ opening: moneySchema });
 
 /**
- * Fetches the bank once when it has never been fetched for this user, so "still
- * reserved" (and the queue count) are there before the Queue has loaded. Best
- * effort: a failed fetch leaves them as they are. After the first fetch, the Queue's
- * own fetches keep them current.
+ * Fetches the bank once when nothing has ever been stored from it for this user, so
+ * "still reserved" and the queue count are there before the Queue has loaded. Wholly
+ * best effort: neither the check nor the fetch can fail the months answer. A user
+ * with no bank or a lapsed consent fails fast (no bank call); a bank that sends no
+ * balances still stores transactions, so it is fetched only once.
  */
-export async function firstFetchIfNeeded(hasFetched: () => Promise<boolean>, fetch: () => Promise<unknown>): Promise<void> {
-  if (await hasFetched()) return;
+export async function firstFetchIfNeeded(hasFetched: () => Promise<boolean>, fetch: () => Promise<unknown>): Promise<boolean> {
   try {
+    if (await hasFetched()) return false;
     await fetch();
+    return true;
   } catch (err) {
-    console.error('months: first bank fetch failed:', err instanceof Error ? err.message : 'unknown error');
+    // No bank connected or a lapsed consent is an expected state, not a log line.
+    if (!(err instanceof ApiError && err.code === 'BANK_TOKEN_EXPIRED')) {
+      console.error('months: first bank fetch failed:', err instanceof Error ? err.message : 'unknown error');
+    }
+    return false;
   }
 }
 
-async function hasBalances(userId: string): Promise<boolean> {
-  const { count, error } = await getSupabase()
-    .from('bank_balances').select('id', { count: 'exact', head: true }).eq('user_id', userId);
-  if (error) throw apiErrorFor(error);
-  return (count ?? 0) > 0;
+/** Whether anything from the bank (balances or transactions) is stored for the user. */
+async function hasBankData(userId: string): Promise<boolean> {
+  for (const table of ['bank_balances', 'bank_transactions']) {
+    const { count, error } = await getSupabase()
+      .from(table).select('id', { count: 'exact', head: true }).eq('user_id', userId);
+    if (error) throw apiErrorFor(error);
+    if ((count ?? 0) > 0) return true;
+  }
+  return false;
 }
 
 async function overview(userId: string, now: Date) {
@@ -77,7 +87,7 @@ export async function monthsRoute(req: VercelRequest, res: VercelResponse): Prom
     } else if (req.method !== 'GET') {
       return sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method');
     } else {
-      await firstFetchIfNeeded(() => hasBalances(user.userId), () => ingestForUser(user, requestNow(req), psuOf(req)));
+      await firstFetchIfNeeded(() => hasBankData(user.userId), () => ingestForUser(user, requestNow(req), psuOf(req)));
     }
     res.status(200).json(await overview(user.userId, requestNow(req)));
   } catch (err) {

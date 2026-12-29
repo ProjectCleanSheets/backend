@@ -290,8 +290,9 @@ answer 204).
   distribute) and its own queue count; plus `nextMonth` and `canStartNext` (show
   "Start <month>" when true),
   `unfiled` (all unfiled) and `stillReserved` (booked − available at the bank; null
-  until known). `unfiled` and `stillReserved` are as of the last `GET /api/queue`, so
-  fetch the queue first. The budget screen explains any gap between leftover and the
+  until known). Both are as of the last bank fetch; for an account the bank was never
+  fetched for, this GET fetches it once first, so they are there before the Queue
+  loads. The budget screen explains any gap between leftover and the
   bank as "still in the queue" plus "still reserved".
 - `POST /api/months` `{ month, opening? }` — start the next month: closes the latest
   and copies its budgets as unconfirmed. Startable: the current month, and from the
@@ -339,10 +340,12 @@ answer 204).
   `DELETE ?transactionId=` undoes it (back to the queue). `GET ?month=&search=&limit=`
   lists filings newest first with their parts (Settings: `limit=30`).
 
-Refusals the app acts on (all `INVALID_REQUEST`): **409 "start that month first"** —
-offer to start the month; **409 "already filed" / "not filed"** — another device was
-first: refresh; **404** — the transaction, category or filing is gone: refresh;
-**400** — the message names the rule (wrong sign, doesn't add up, archived category).
+Refusals the app acts on, by `code` (never by message text): **409
+`MONTH_NOT_STARTED`** — offer to start the month (filings and budgets); **409
+`ALREADY_FILED` / `NOT_FILED`** — another device was first: refresh;
+**`CATEGORY_NOT_FOUND`** (404, or 400 when archived) — offer to create it again;
+**404 `INVALID_REQUEST`** — the transaction or filing is gone: refresh; **400
+`INVALID_REQUEST`** — the message names the rule (wrong sign, doesn't add up).
 
 **Transactions & saving (sheet; removed in phase 7)**
 - `GET  /api/transactions` — the bank transaction queue (see product rule below).
