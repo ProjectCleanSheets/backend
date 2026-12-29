@@ -5,6 +5,7 @@ import { deleteSession } from '../../lib/enablebanking';
 import { deleteStoredData } from '../../lib/accountdata';
 import { sendError, sendFailure } from '../../lib/errors';
 import { getSupabase } from '../../lib/supabase';
+import { exportRoute } from '../../lib/routes/export';
 
 // App Store Review Guideline 5.1.1(v): the app must let a user delete their
 // account and data from inside the app. This endpoint removes everything the
@@ -12,6 +13,9 @@ import { getSupabase } from '../../lib/supabase';
 // pending grants — and best-effort-revokes the external grants those tokens
 // represent. Identity comes ONLY from the verified token (requireUser); no
 // user id is ever read from the request (Security Requirements in CLAUDE.md).
+//
+// `?action=export` (rewritten from /api/export) serves the account's data as CSV
+// files instead: lib/routes/export.ts.
 
 // Deliberate product decision: we do NOT touch the user's Google Sheet
 // (including the hidden _log tab). It is their own document — we only delete the
@@ -20,6 +24,7 @@ const SHEET_UNTOUCHED_NOTE =
   'Your Google Sheet (including its _log tab) was left untouched — it is your own document. Only the data CleanSheets stored on our servers was deleted.';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (req.query.action === 'export') return exportRoute(req, res);
   try {
     if (req.method !== 'DELETE') {
       return sendError(res, 405, 'INVALID_REQUEST', 'Unsupported method');
