@@ -332,7 +332,12 @@ answer 204).
   Split lines of one payment are separate rows. When the bank can't be fetched the
   stored queue still comes back, with `refreshError` (`BANK_TOKEN_EXPIRED`: offer to
   reconnect; `SUPABASE_ERROR`: the bank couldn't be reached), so filing never waits on the bank. The
-  first-3-days month switch is the app's, starting from `defaultMonth`.
+  first-3-days month switch is the app's, starting from `defaultMonth`. Skipped
+  transactions are listed too, with `skipped: true`, so the app can offer them back;
+  they count in nothing (`unfiled`, each month's `inQueue`).
+- `POST /api/queue` `{ transactionIds, skipped }` — skip the caller's unfiled
+  transactions (`skipped: true`) or put them back (`false`); answers `{ changed }`.
+  Stored on the server, so every device shows the same queue and counts.
 - `POST /api/filings` `{ transactionId, month, parts: [{ categoryId, amount }] }` —
   file it; several parts make a split. Parts carry the transaction's sign (a refund
   into an expense category is positive) and add up to its amount exactly.
