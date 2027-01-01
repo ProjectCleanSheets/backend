@@ -1537,6 +1537,44 @@
             "type": "string",
             "nullable": true,
             "description": "The bank's text lines joined with ' / '"
+          },
+          "skipped": {
+            "type": "boolean",
+            "description": "Skipped by the user: listed so it can be put back, but left out of every count (unfiled, in_queue)"
+          }
+        }
+      },
+      "SkipRequest": {
+        "type": "object",
+        "required": [
+          "transactionIds",
+          "skipped"
+        ],
+        "properties": {
+          "transactionIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "skipped": {
+            "type": "boolean",
+            "description": "true skips, false puts back"
+          }
+        }
+      },
+      "SkipResult": {
+        "type": "object",
+        "required": [
+          "changed"
+        ],
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "description": "How many of the caller's unfiled transactions changed; others' and filed ones are left alone"
           }
         }
       },
@@ -3755,6 +3793,58 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not available outside the test world (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Skip transactions, or put them back",
+        "description": "Skips the caller's unfiled transactions among transactionIds (skipped: true) or puts them back (false). A skipped transaction stays in GET /api/queue marked skipped but leaves every count, so the Queue and the Budget tab agree on every device. Test world only until the real-bank trial: 404 elsewhere.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkipRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkipResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed body (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }

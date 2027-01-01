@@ -33,7 +33,7 @@ async function ingest(user: string, transactions: BankRow[], balances: unknown =
     [user, JSON.stringify(transactions), balances === null ? null : JSON.stringify(balances)])).n;
 }
 
-type QueueRow = { id: string; booking_date: Date; purchase_date: Date | null; default_month: Date; amount: string; merchant: string; remittance: string | null };
+type QueueRow = { id: string; booking_date: Date; purchase_date: Date | null; default_month: Date; amount: string; merchant: string; remittance: string | null; skipped: boolean };
 const queue = (user: string) => t.rows<QueueRow>(`select * from queue_transactions($1)`, [user]);
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -220,3 +220,63 @@ describe('ingest', () => {
   });
 });
 
+
+describe('skips', () => {
+  const skip = async (user: string, ids: string[], skipped: boolean) =>
+    (await t.one<{ n: number }>(`select skip_transactions($1, $2::uuid[], $3) as n`, [user, ids, skipped])).n;
+  const count = async (user: string) => (await t.one<{ n: number }>(`select unfiled_count($1) as n`, [user])).n;
+
+  test('a skip stays in the queue marked, leaves every count, and can be put back', async () => {
+    const user = await t.newUser('skip-basic');
+    await ingest(user, rows());
+    await t.pg.query(`select start_month($1, '2027-01-01', 0)`, [user]);
+    const before = await queue(user);
+    const all = await count(user);
+    const target = before.find((r) => day(r.default_month) === '2027-01-01')!;
+    assert.equal(await skip(user, [target.id], true), 1);
+    const after = await queue(user);
+    assert.equal(after.length, before.length, 'still listed');
+    assert.equal(after.find((r) => r.id === target.id)?.skipped, true);
+    assert.equal(await count(user), all - 1);
+    const month = day(target.default_month);
+    const inQueue = async () => (await t.rows<{ month: Date; in_queue: number }>(
+      `select month, in_queue from month_summaries($1)`, [user])).find((m) => day(m.month) === month)?.in_queue;
+    const skippedQueue = await inQueue();
+    assert.ok(skippedQueue !== undefined, 'its month is started');
+    assert.equal(await skip(user, [target.id], true), 0, 'skipping twice changes nothing');
+    assert.equal(await skip(user, [target.id], false), 1);
+    assert.equal(await count(user), all);
+    assert.equal(await inQueue(), skippedQueue + 1);
+  });
+
+  test("another user's transaction is never skipped", async () => {
+    const a = await t.newUser('skip-a');
+    const b = await t.newUser('skip-b');
+    await ingest(a, rows());
+    const theirs = (await queue(a))[0].id;
+    assert.equal(await skip(b, [theirs], true), 0);
+    assert.equal((await queue(a)).find((r) => r.id === theirs)?.skipped, false);
+  });
+
+  test('a filed transaction is never skipped, and filing ends a skip so undo brings it back', async () => {
+    const user = await t.newUser('skip-filed');
+    await ingest(user, rows());
+    await t.pg.query(`select start_month($1, '2027-01-01', 0)`, [user]);
+    const section = (await t.rows<{ id: string; kind: string }>(`select * from ensure_sections($1)`, [user]))
+      .find((x) => x.kind === 'expenses')!;
+    const category = await t.one<{ id: string }>(
+      `select create_category($1, $2, 'Groceries') as id`, [user, section.id]);
+    const rowsNow = (await queue(user)).filter((r) => day(r.default_month) === '2027-01-01' && Number(r.amount) < 0);
+    const [filedFirst, skippedFirst] = rowsNow;
+    const file = (r: QueueRow) => t.pg.query(`select file_transaction($1, $2, '2027-01-01', $3::jsonb)`,
+      [user, r.id, JSON.stringify([{ category_id: category.id, amount: Number(r.amount) }])]);
+
+    await file(filedFirst);
+    assert.equal(await skip(user, [filedFirst.id], true), 0, 'filed: not skippable');
+
+    assert.equal(await skip(user, [skippedFirst.id], true), 1);
+    await file(skippedFirst);
+    await t.pg.query(`select undo_filing($1, $2)`, [user, skippedFirst.id]);
+    assert.equal((await queue(user)).find((r) => r.id === skippedFirst.id)?.skipped, false, 'back in the queue, not hidden');
+  });
+});
