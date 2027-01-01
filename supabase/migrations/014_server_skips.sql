@@ -109,6 +109,27 @@ as $$
   order by m.month;
 $$;
 
+-- Filing a transaction ends its skip, so an undo brings it back to the queue rather
+-- than hiding it again.
+create or replace function public.clear_skip_on_filing()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  update bank_transactions set skipped_at = null
+  where id = new.transaction_id and user_id = new.user_id and skipped_at is not null;
+  return new;
+end;
+$$;
+
+drop trigger if exists filings_clear_skip on public.filings;
+create trigger filings_clear_skip after insert on public.filings
+  for each row execute function public.clear_skip_on_filing();
+
+revoke execute on function public.clear_skip_on_filing() from public, anon, authenticated;
+grant execute on function public.clear_skip_on_filing() to service_role;
+
 -- Skips (p_skipped) or puts back the caller's unfiled transactions among p_ids; others'
 -- rows and filed ones are left alone. Returns how many changed.
 create or replace function public.skip_transactions(p_user uuid, p_ids uuid[], p_skipped boolean)
